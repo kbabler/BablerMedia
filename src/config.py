@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     whisper_device: str = Field(default="cpu", alias="WHISPER_DEVICE")
     resolve_adapter: str = Field(default="fcpxml", alias="RESOLVE_ADAPTER")
 
+    studio_host: str = Field(default="127.0.0.1", alias="STUDIO_HOST")
+    studio_port: int = Field(default=8765, alias="STUDIO_PORT")
+    studio_secret: str | None = Field(default=None, alias="STUDIO_SECRET")
+    studio_password_hash: str | None = Field(default=None, alias="STUDIO_PASSWORD_HASH")
+    studio_allow_lan: bool = Field(default=False, alias="STUDIO_ALLOW_LAN")
+    dry_run_only: bool = Field(default=True, alias="DRY_RUN_ONLY")
+
     inbox_dir: Path = REPO_ROOT / "01_inbox"
     processing_dir: Path = REPO_ROOT / "02_processing"
     ready_dir: Path = REPO_ROOT / "03_ready"
