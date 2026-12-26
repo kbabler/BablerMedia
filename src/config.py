@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     inbox_dir: Path = REPO_ROOT / "01_inbox"
     processing_dir: Path = REPO_ROOT / "02_processing"
     ready_dir: Path = REPO_ROOT / "03_ready"
+    publish_dir: Path = REPO_ROOT / "04_publish"
     brands_dir: Path = REPO_ROOT / "brands"
     db_path: Path = REPO_ROOT / "jobs.sqlite"
 

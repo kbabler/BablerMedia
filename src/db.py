@@ -78,6 +78,14 @@ class JobStore:
             ).fetchone()
         return self._row_to_job(row) if row else None
 
+    def get_by_slug(self, job_slug: str) -> JobRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM jobs WHERE job_slug = ? ORDER BY updated_at DESC LIMIT 1",
+                (job_slug,),
+            ).fetchone()
+        return self._row_to_job(row) if row else None
+
     def should_skip(self, content_hash: str) -> bool:
         job = self.get(content_hash)
         return job is not None and job.status == "completed"
