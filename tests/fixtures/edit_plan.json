@@ -1,0 +1,20 @@
+{
+  "keep_segments": [
+    {"start": 0.20, "end": 1.40, "reason": "Open on the first line"},
+    {"start": 1.80, "end": 2.80, "reason": "Keep the closer"}
+  ],
+  "b_roll_cues": [
+    {"start": 0.40, "end": 0.90, "description": "Product insert", "priority": "high"},
+    {"start": 2.00, "end": 2.40, "description": "Hands at desk", "priority": "medium"},
+    {"start": 1.50, "end": 1.70, "description": "Cutaway during removed air", "priority": "low"}
+  ],
+  "vertical_clips": [
+    {"start": 0.20, "end": 1.40, "title": "Hook clip", "hook": "Start here"}
+  ],
+  "social_pack": {
+    "titles": ["A tighter cut of the take"],
+    "captions": ["The useful part, without the dead air."],
+    "hashtags": ["#BablerMedia", "#Shorts"],
+    "description": "Fixture social pack for smoke renders."
+  }
+}

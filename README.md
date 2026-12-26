@@ -1,1 +1,110 @@
 # BablerMedia
+
+Local-first media engine that turns inbox footage into a Resolve-importable FCPXML timeline, captioned 9:16 clips, and social copy.
+
+## Requirements
+
+- Python 3.12+
+- FFmpeg on `PATH` with `loudnorm`, `afftdn`, `ass`, and `lut3d`
+
+Check FFmpeg:
+
+```bash
+ffmpeg -version
+ffmpeg -hide_banner -filters | findstr /I "loudnorm afftdn ass lut3d"
+```
+
+On macOS or Linux, use `grep -E "loudnorm|afftdn|ass|lut3d"` instead of `findstr`.
+
+## Setup
+
+```bash
+python -m venv .venv
+```
+
+Windows:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+macOS / Linux:
+
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Put your Gemini key in `.env`:
+
+```
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-2.5-flash
+WHISPER_MODEL=base
+WHISPER_DEVICE=cpu
+RESOLVE_ADAPTER=fcpxml
+```
+
+## Quickstart
+
+1. Drop a video into `01_inbox/`. An optional sidecar `.txt` with the same stem is passed to the producer as notes.
+2. Run one file:
+
+```bash
+python -m src.pipeline run 01_inbox/your_clip.mp4 --brand personal
+```
+
+3. Or watch the inbox:
+
+```bash
+python -m src.pipeline watch --brand personal
+```
+
+Finished jobs land in `03_ready/{job_slug}/`:
+
+- `{job_slug}.fcpxml` — FCPXML 1.10 timeline of keep segments
+- `{job_slug}_markers.edl` — Resolve marker sidecar
+- `{job_slug}_vertical_XX.mp4` — captioned 9:16 clips
+- `social_copy.md` — titles, captions, hashtags, and description
+
+Add `--render-master` to also write `{job_slug}_MASTER.mp4` from the keep segments.
+
+A restart skips any source whose SHA-256 is already marked completed in `jobs.sqlite`.
+
+## Resolve import
+
+DaVinci Resolve Free drops FCPXML markers on import, so markers travel in the EDL sidecar.
+
+1. **File → Import → Timeline** and choose `{job_slug}.fcpxml`.
+2. In the Media Pool, right-click the imported timeline.
+3. **Timelines → Import → Timeline Markers from EDL** and choose `{job_slug}_markers.edl`.
+
+The EDL is timed from `01:00:00:00`, Resolve's default timeline start. Marker colors: high = red, medium = yellow, low = blue.
+
+`RESOLVE_ADAPTER=studio` selects a stub exporter reserved for a future Resolve Studio scripting bridge.
+
+## Brands
+
+Profiles live in `brands/*.yaml`. Duplicate `brands/personal.yaml` or `brands/client_example.yaml`, change caption style, loudness, tone, audience, optional `.cube` LUT path, and prompt rules, then pass the new stem with `--brand`.
+
+- `personal` targets -16 LUFS
+- commercial / client profiles target -14 LUFS
+
+## Fixture runs
+
+Without a Gemini key you can still exercise export and render:
+
+```bash
+python -m src.pipeline run path\to\clip.mp4 --brand personal --edit-plan tests\fixtures\edit_plan.json --transcript tests\fixtures\transcript.json
+```
+
+## Tests
+
+```bash
+pytest
+```
+
+Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, and hash-based skip. The smoke test builds a short synthetic MP4 and runs probe, audio prep, captions, FCPXML export, and a 9:16 render from the fixture edit plan.

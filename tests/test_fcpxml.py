@@ -1,0 +1,74 @@
+from fractions import Fraction
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from src.fcpxml_exporter import export_fcpxml
+from src.media_probe import MediaInfo, file_url
+from src.timeline import EditPlan, resolve_edit_plan
+
+
+def _media(path: Path) -> MediaInfo:
+    return MediaInfo(
+        path=path,
+        duration=Fraction(3, 1),
+        width=1280,
+        height=720,
+        frame_rate=Fraction(30000, 1001),
+        video_codec="h264",
+        audio_codec="aac",
+        audio_sample_rate=48000,
+        audio_channels=2,
+        has_video=True,
+        has_audio=True,
+    )
+
+
+def test_file_url_encodes_spaces_and_windows_drive(tmp_path: Path):
+    media = tmp_path / "clip name.mp4"
+    media.write_bytes(b"fake")
+    url = file_url(media)
+    assert url.startswith("file:///")
+    assert "clip%20name.mp4" in url
+    if media.resolve().drive:
+        assert f"file:///{media.resolve().drive}" in url or media.resolve().drive.rstrip(":") in url
+
+
+def test_fcpxml_uses_media_rep_and_snapped_times(tmp_path: Path):
+    source = tmp_path / "source clip.mp4"
+    source.write_bytes(b"fake")
+    media = _media(source)
+    plan = EditPlan.model_validate(
+        {
+            "keep_segments": [{"start": 0.2, "end": 1.1, "reason": "Keep A"}],
+            "b_roll_cues": [
+                {"start": 0.4, "end": 0.8, "description": "Insert", "priority": "high"}
+            ],
+            "vertical_clips": [],
+            "social_pack": {},
+        }
+    )
+    timeline = resolve_edit_plan(plan, media, pad_seconds=0.08)
+    output = tmp_path / "out.fcpxml"
+    export_fcpxml(timeline, output, "job_slug")
+    xml = output.read_text(encoding="utf-8")
+    root = ET.fromstring(xml.split("<!DOCTYPE fcpxml>\n", 1)[1])
+
+    assert root.attrib["version"] == "1.10"
+    asset = root.find("./resources/asset")
+    assert asset is not None
+    assert "src" not in asset.attrib
+    media_rep = asset.find("media-rep")
+    assert media_rep is not None
+    assert media_rep.attrib["kind"] == "original-media"
+    assert "source%20clip.mp4" in media_rep.attrib["src"]
+
+    fmt = root.find("./resources/format")
+    assert fmt is not None
+    assert fmt.attrib["frameDuration"] == "1001/30000s"
+
+    clip = root.find("./library/event/project/sequence/spine/asset-clip")
+    assert clip is not None
+    assert clip.attrib["duration"].endswith("s")
+    marker = clip.find("marker")
+    assert marker is not None
+    assert "high" in marker.attrib["value"]

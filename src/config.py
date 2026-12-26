@@ -1,0 +1,86 @@
+"""Runtime settings and brand profile loading."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(REPO_ROOT / ".env")
+
+
+class CaptionStyle(BaseModel):
+    font: str = "Arial"
+    size: int = 72
+    primary_color: str = "&H00FFFFFF"
+    highlight_color: str = "&H0000E5FF"
+    outline_color: str = "&H00000000"
+    outline: int = 4
+    shadow: int = 1
+    margin_v: int = 220
+    words_per_line: int = 5
+
+
+class BrandProfile(BaseModel):
+    name: str
+    loudness_lufs: float = -16.0
+    tone: str = "conversational"
+    audience: str = "general audience"
+    lut_path: str | None = None
+    caption: CaptionStyle = Field(default_factory=CaptionStyle)
+    prompt_rules: list[str] = Field(default_factory=list)
+
+    def resolved_lut(self, repo_root: Path = REPO_ROOT) -> Path | None:
+        if not self.lut_path:
+            return None
+        path = Path(self.lut_path)
+        if not path.is_absolute():
+            path = repo_root / path
+        return path if path.exists() else None
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    whisper_model: str = Field(default="base", alias="WHISPER_MODEL")
+    whisper_device: str = Field(default="cpu", alias="WHISPER_DEVICE")
+    resolve_adapter: str = Field(default="fcpxml", alias="RESOLVE_ADAPTER")
+
+    inbox_dir: Path = REPO_ROOT / "01_inbox"
+    processing_dir: Path = REPO_ROOT / "02_processing"
+    ready_dir: Path = REPO_ROOT / "03_ready"
+    brands_dir: Path = REPO_ROOT / "brands"
+    db_path: Path = REPO_ROOT / "jobs.sqlite"
+
+    keep_pad_seconds: float = 0.08
+    dead_air_seconds: float = 0.45
+    watch_stable_seconds: float = 1.5
+    gemini_retries: int = 4
+
+
+def get_settings() -> Settings:
+    return Settings()
+
+
+def load_brand(name: str, brands_dir: Path | None = None) -> BrandProfile:
+    directory = brands_dir or get_settings().brands_dir
+    path = directory / f"{name}.yaml"
+    if not path.exists():
+        available = sorted(p.stem for p in directory.glob("*.yaml"))
+        raise FileNotFoundError(
+            f"Brand profile '{name}' not found at {path}. Available: {', '.join(available) or 'none'}"
+        )
+    data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data.setdefault("name", name)
+    return BrandProfile.model_validate(data)
