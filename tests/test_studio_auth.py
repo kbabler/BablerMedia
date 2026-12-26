@@ -9,6 +9,7 @@ from src.studio.app import create_app
 from src.studio.auth import (
     SESSION_COOKIE,
     assert_bind_allowed,
+    assert_startup_allowed,
     hash_password,
     read_session,
     sign_session,
@@ -27,6 +28,7 @@ def _settings(tmp_path: Path, **overrides) -> Settings:
         "studio_host": "127.0.0.1",
         "studio_port": 8765,
         "studio_allow_lan": False,
+        "studio_auth_required": True,
         "dry_run_only": True,
         "inbox_dir": tmp_path / "01_inbox",
         "processing_dir": tmp_path / "02_processing",
@@ -113,6 +115,56 @@ def test_csrf_required_on_mutations(tmp_path: Path):
         headers={"x-csrf-token": csrf, "Origin": "http://evil.example"},
     )
     assert foreign.status_code == 403
+
+
+def test_loopback_allows_jobs_without_login(tmp_path: Path):
+    settings = _settings(
+        tmp_path,
+        studio_auth_required=False,
+        studio_secret=None,
+        studio_password_hash=None,
+    )
+    client = TestClient(create_app(settings))
+    listing = client.get("/api/jobs")
+    assert listing.status_code == 200
+    session = client.get("/api/session")
+    assert session.status_code == 200
+    assert session.json()["csrf"]
+    assert session.json()["auth_required"] is False
+    missing = client.post("/api/publish/queue", json={"job_slug": "demo_job"})
+    assert missing.status_code == 403
+
+
+def test_auth_required_still_returns_401(tmp_path: Path):
+    client = TestClient(create_app(_settings(tmp_path, studio_auth_required=True)))
+    assert client.get("/api/jobs").status_code == 401
+
+
+def test_startup_refuses_lan_or_auth_required_without_credentials(tmp_path: Path):
+    loopback = _settings(
+        tmp_path,
+        studio_auth_required=False,
+        studio_secret=None,
+        studio_password_hash=None,
+    )
+    assert_startup_allowed(loopback)
+    lan = _settings(
+        tmp_path,
+        studio_host="0.0.0.0",
+        studio_allow_lan=True,
+        studio_secret=None,
+        studio_password_hash=None,
+    )
+    with pytest.raises(RuntimeError, match="STUDIO_SECRET"):
+        assert_startup_allowed(lan)
+    required = _settings(
+        tmp_path,
+        studio_auth_required=True,
+        studio_secret=None,
+        studio_password_hash=None,
+    )
+    with pytest.raises(RuntimeError, match="STUDIO_SECRET"):
+        assert_startup_allowed(required)
 
 
 def test_auth_json_fallback(tmp_path: Path, monkeypatch):

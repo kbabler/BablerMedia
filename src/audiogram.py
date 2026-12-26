@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import shutil
+import subprocess
+
 from src.config import BrandProfile
 from src.ffmpeg_cmd import run_cmd, stage_filter_file
 from src.media_probe import MediaInfo
@@ -12,6 +15,7 @@ from src.timeline import ResolvedTimeline, TimelineClip, TimelineSegment
 
 COVER_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 WAVE_OPACITY = 0.68
+_FILTER_CACHE: set[str] | None = None
 VERTICAL_AUDIOGRAM_MARGIN_V = 300
 HERO_AUDIOGRAM_MARGIN_V = 80
 
@@ -96,6 +100,40 @@ def layout_for(
     return layout
 
 
+def available_ffmpeg_filters() -> set[str]:
+    global _FILTER_CACHE
+    if _FILTER_CACHE is not None:
+        return _FILTER_CACHE
+    if shutil.which("ffmpeg") is None:
+        _FILTER_CACHE = set()
+        return _FILTER_CACHE
+    result = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-filters"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    names: set[str] = set()
+    for line in (result.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and "->" in parts[2]:
+            names.add(parts[1])
+        elif len(parts) >= 2 and "->" in parts[1]:
+            names.add(parts[0])
+    _FILTER_CACHE = names
+    return names
+
+
+def resolve_visualizer_mode(brand: BrandProfile, filters: set[str] | None = None) -> str:
+    mode = brand.visualizer_mode
+    if mode != "radial":
+        return mode
+    present = filters if filters is not None else available_ffmpeg_filters()
+    return "showcqt" if "showcqt" in present else "showfreqs"
+
+
 def find_cover_image(source: Path) -> Path | None:
     for suffix in COVER_EXTENSIONS:
         candidate = source.with_suffix(suffix)
@@ -145,15 +183,21 @@ def _build_graph(
     if cover_input is not None:
         cover_w = layout.cover_max_w
         cover_h = layout.cover_max_h
-        parts.append(f"[{cover_input}:v]split=2[cbg][cfg]")
-        parts.append(
-            f"[cbg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=increase,"
-            f"crop={cover_w}:{cover_h},boxblur=20:2,setsar=1[coverbg]"
-        )
-        parts.append(
-            f"[cfg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=decrease,setsar=1[coverfg]"
-        )
-        parts.append("[coverbg][coverfg]overlay=(W-w)/2:(H-h)/2[cover]")
+        if brand.cover_style == "cover_fill":
+            parts.append(
+                f"[{cover_input}:v]scale={cover_w}:{cover_h}:force_original_aspect_ratio=increase,"
+                f"crop={cover_w}:{cover_h},setsar=1[cover]"
+            )
+        else:
+            parts.append(f"[{cover_input}:v]split=2[cbg][cfg]")
+            parts.append(
+                f"[cbg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=increase,"
+                f"crop={cover_w}:{cover_h},boxblur=20:2,setsar=1[coverbg]"
+            )
+            parts.append(
+                f"[cfg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=decrease,setsar=1[coverfg]"
+            )
+            parts.append("[coverbg][coverfg]overlay=(W-w)/2:(H-h)/2[cover]")
         parts.append(
             f"[{base}][cover]overlay=(W-w)/2:{layout.cover_y}[base]"
         )
@@ -163,18 +207,39 @@ def _build_graph(
         f"[awavin]aformat=sample_fmts=fltp:channel_layouts=mono,"
         f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS[awave]"
     )
-    parts.append(
-        f"[awave]showwaves=s={layout.wave_w}x{layout.wave_h}:mode=cline:rate={fps}:"
-        f"colors={brand.wave_color()}:scale=sqrt:draw=full,"
-        f"format=rgba,colorchannelmixer=aa={WAVE_OPACITY:.2f}[wave]"
-    )
+    opacity = brand.visualizer_opacity if brand.visualizer_opacity is not None else WAVE_OPACITY
+    mode = resolve_visualizer_mode(brand)
+    if mode == "showfreqs":
+        visual = (
+            f"[awave]showfreqs=s={layout.wave_w}x{layout.wave_h}:mode=bar:ascale=sqrt:"
+            f"fscale=log:colors={brand.wave_color()},"
+        )
+    elif mode == "showcqt":
+        visual = (
+            f"[awave]showcqt=s={layout.wave_w}x{layout.wave_h}:count=30:bar_g=2:"
+            f"sono_g=0,"
+        )
+    else:
+        visual = (
+            f"[awave]showwaves=s={layout.wave_w}x{layout.wave_h}:mode=cline:rate={fps}:"
+            f"colors={brand.wave_color()}:scale=sqrt:draw=full,"
+        )
+    parts.append(f"{visual}format=rgba,colorchannelmixer=aa={opacity:.2f}[wave]")
     parts.append(
         f"[{base}][wave]overlay=(W-w)/2:{layout.wave_y}[mid]"
     )
+    post = "mid"
+    if brand.visualizer_vignette > 0:
+        parts.append(f"[{post}]vignette=angle=PI/5:mode=forward[vig]")
+        post = "vig"
+    if brand.visualizer_grain > 0:
+        strength = max(1, int(round(brand.visualizer_grain * 40)))
+        parts.append(f"[{post}]noise=alls={strength}:allf=t[grain]")
+        post = "grain"
     if ass_name:
-        parts.append(f"[mid]ass={ass_name},format=yuv420p[v]")
+        parts.append(f"[{post}]ass={ass_name},format=yuv420p[v]")
     else:
-        parts.append("[mid]format=yuv420p[v]")
+        parts.append(f"[{post}]format=yuv420p[v]")
     return ";".join(parts)
 
 

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from src.media_probe import MediaInfo, snap_seconds
 
 Priority = Literal["high", "medium", "low"]
+BRollRenderer = Literal["ffmpeg_card", "remotion_stat", "manim_chart", "resolve_marker"]
 
 
 class KeepSegment(BaseModel):
@@ -24,6 +25,7 @@ class BRollCue(BaseModel):
     end: float
     description: str
     priority: Priority = "medium"
+    renderer: BRollRenderer = "resolve_marker"
 
 
 class VerticalClip(BaseModel):

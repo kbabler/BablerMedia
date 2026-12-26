@@ -214,3 +214,57 @@ def test_fcpxml_clamps_marker_duration_to_parent_clip(tmp_path: Path):
     assert clip_start <= marker_start < clip_end
     assert marker_end <= clip_end
     assert marker_end == clip_end
+
+
+def test_fcpxml_spine_offsets_are_monotonic_and_markers_stay_clamped(tmp_path: Path):
+    source = tmp_path / "episode.m4a"
+    source.write_bytes(b"fake")
+    media = MediaInfo(
+        path=source,
+        duration=Fraction(160, 1),
+        width=1920,
+        height=1080,
+        frame_rate=Fraction(30, 1),
+        video_codec=None,
+        audio_codec="aac",
+        audio_sample_rate=48000,
+        audio_channels=2,
+        has_video=False,
+        has_audio=True,
+    )
+    plan = EditPlan.model_validate(
+        {
+            "keep_segments": [
+                {"start": 76.42, "end": 88.76, "reason": "Building flag posts across the US"},
+                {"start": 89.28, "end": 103.68, "reason": "Scaling the movement into 2028"},
+            ],
+            "b_roll_cues": [
+                {
+                    "start": 84.24,
+                    "end": 91.72,
+                    "description": "Map graphic highlighting local races across the US",
+                    "priority": "high",
+                }
+            ],
+            "vertical_clips": [],
+        }
+    )
+    timeline = resolve_edit_plan(plan, media, pad_seconds=0.08)
+    output = tmp_path / "monotonic.fcpxml"
+    export_fcpxml(timeline, output, "monotonic", plan=plan)
+    xml = output.read_text(encoding="utf-8")
+    validate_fcpxml_export(xml, timeline, plan=plan)
+    root = ET.fromstring(xml.split("<!DOCTYPE fcpxml>\n", 1)[1])
+    clips = root.findall("./library/event/project/sequence/spine/asset-clip")
+    offsets = [parse_fcpx_time(clip.attrib["offset"]) for clip in clips]
+    assert offsets == sorted(offsets)
+    assert all(later > earlier for earlier, later in zip(offsets, offsets[1:]))
+    clip = clips[0]
+    marker = clip.find("marker")
+    assert marker is not None
+    clip_start = parse_fcpx_time(clip.attrib["start"])
+    clip_end = clip_start + parse_fcpx_time(clip.attrib["duration"])
+    marker_start = parse_fcpx_time(marker.attrib["start"])
+    marker_end = marker_start + parse_fcpx_time(marker.attrib["duration"])
+    assert clip_start <= marker_start < clip_end
+    assert marker_end <= clip_end

@@ -8,7 +8,7 @@ import sys
 
 from src.config import get_settings
 from src.studio.app import create_app
-from src.studio.auth import assert_bind_allowed, hash_password, resolve_auth_material
+from src.studio.auth import assert_startup_allowed, hash_password
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,8 +30,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     settings = get_settings()
     try:
-        resolve_auth_material(settings)
-        assert_bind_allowed(settings)
+        assert_startup_allowed(settings)
     except RuntimeError as exc:
         print(exc, file=sys.stderr)
         return 1

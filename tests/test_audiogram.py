@@ -1,5 +1,5 @@
-from src.audiogram import audiogram_caption_margin, layout_for
-from src.config import ass_color_to_ffmpeg, load_brand
+from src.audiogram import _build_graph, audiogram_caption_margin, layout_for, resolve_visualizer_mode
+from src.config import BrandProfile, ass_color_to_ffmpeg, load_brand
 
 
 def test_cover_and_waveform_stay_clear_of_captions():
@@ -35,3 +35,38 @@ def test_cover_and_waveform_stay_clear_of_captions():
 
 def test_ass_highlight_converts_to_ffmpeg_rgb():
     assert ass_color_to_ffmpeg("&H0000E5FF") == "0xFFE500"
+
+
+def test_default_visualizer_graph_keeps_showwaves_and_blur_square():
+    brand = load_brand("personal")
+    layout = layout_for(1080, 1920, audiogram_caption_margin(brand, vertical=True), brand.caption_preset)
+    graph = _build_graph(
+        audio_label="0:a",
+        duration=1.0,
+        layout=layout,
+        brand=brand,
+        cover_input=1,
+        ass_name=None,
+    )
+    assert "showwaves=" in graph
+    assert "boxblur=20:2" in graph
+    assert brand.visualizer_mode == "showwaves"
+    assert brand.cover_style == "blur_square"
+
+
+def test_visualizer_modes_and_cover_fill_change_the_filter_graph():
+    layout = layout_for(1080, 1920, 300, "clean_bottom")
+    bars = BrandProfile(name="bars", visualizer_mode="showfreqs", cover_style="cover_fill")
+    graph = _build_graph(
+        audio_label="0:a",
+        duration=1.0,
+        layout=layout,
+        brand=bars,
+        cover_input=1,
+        ass_name=None,
+    )
+    assert "showfreqs=" in graph
+    assert "boxblur=" not in graph
+    radial = BrandProfile(name="radial", visualizer_mode="radial")
+    assert resolve_visualizer_mode(radial, {"showcqt", "showfreqs"}) == "showcqt"
+    assert resolve_visualizer_mode(radial, {"showfreqs"}) == "showfreqs"

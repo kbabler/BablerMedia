@@ -39,6 +39,43 @@ def test_caption_play_res_matches_vertical_and_hero_frames():
     assert "PlayResY: 1080" in hero
 
 
+def _visible_dialogue(ass: str) -> list[str]:
+    lines = []
+    for raw in ass.splitlines():
+        if not raw.startswith("Dialogue:"):
+            continue
+        text = raw.split(",,", 1)[-1]
+        lines.append(text.replace(r"{\c&H0000E5FF}", "").replace(r"{\c&H00FFFFFF}", ""))
+    return lines
+
+
+def test_caption_collapses_immediate_stutter_without_changing_source_words():
+    words = [
+        WordStamp("Now,", 0.0, 0.2),
+        WordStamp("now", 0.22, 0.4),
+        WordStamp("the", 0.42, 0.6),
+    ]
+    ass = build_ass(words, CaptionStyle(words_per_line=5))
+    visible = " ".join(_visible_dialogue(ass))
+    assert "Now the" in visible
+    assert "Now, now" not in visible
+    assert [word.word for word in words] == ["Now,", "now", "the"]
+
+
+def test_caption_wrap_breaks_are_identical_across_highlight_events():
+    words = [
+        WordStamp("Independent", 0.0, 0.3),
+        WordStamp("movement", 0.3, 0.6),
+        WordStamp("candidates", 0.6, 0.9),
+        WordStamp("organize", 0.9, 1.2),
+    ]
+    ass = build_ass(words, CaptionStyle(size=72, words_per_line=4), play_res=(640, 360))
+    visible = _visible_dialogue(ass)
+    assert visible
+    assert all(r"\N" in line for line in visible)
+    assert len(set(visible)) == 1
+
+
 def test_caption_join_keeps_hyphen_and_percent_attached():
     words = [
         WordStamp("non", 0.0, 0.2),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import threading
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from src.studio.auth import (
     CSRF_HEADER,
     SESSION_COOKIE,
     auth_configured,
+    auth_required,
     new_session,
     read_session,
     resolve_auth_material,
@@ -72,20 +74,67 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="BablerMedia Studio", docs_url=None, redoc_url=None)
     app.state.settings = settings
+    app.state.loopback_secret = secrets.token_urlsafe(32)
 
     def current_settings() -> Settings:
         return app.state.settings
 
+    def signing_secret() -> str:
+        cfg = current_settings()
+        if auth_configured(cfg):
+            secret, _ = resolve_auth_material(cfg)
+            return secret
+        return app.state.loopback_secret
+
     def session_from_request(request: Request) -> dict[str, Any] | None:
-        secret, _ = resolve_auth_material(current_settings())
-        return read_session(secret, request.cookies.get(SESSION_COOKIE))
+        return read_session(signing_secret(), request.cookies.get(SESSION_COOKIE))
+
+    def csrf_error(request: Request, session: dict[str, Any]) -> JSONResponse | None:
+        if request.method in SAFE_METHODS:
+            return None
+        if not _origin_ok(request):
+            return JSONResponse({"detail": "CSRF origin check failed"}, status_code=403)
+        token = request.headers.get(CSRF_HEADER)
+        if not token or token != session.get("csrf"):
+            return JSONResponse({"detail": "CSRF token missing or invalid"}, status_code=403)
+        return None
+
+    def attach_session_cookie(response, session: dict[str, Any]):
+        response.set_cookie(
+            SESSION_COOKIE,
+            sign_session(signing_secret(), session),
+            httponly=True,
+            samesite="lax",
+            secure=False,
+            path="/",
+        )
+        return response
 
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
         path = request.url.path
-        if path.startswith("/static/") or path in PUBLIC_PATHS or (
-            path == "/login" and request.method == "POST"
-        ):
+        cfg = current_settings()
+        required = auth_required(cfg)
+        if path.startswith("/static/") or path == "/health":
+            return await call_next(request)
+        if not required:
+            if path == "/login" or (path == "/login" and request.method == "POST"):
+                return RedirectResponse("/", status_code=303)
+            session = session_from_request(request)
+            issued = session is None
+            if session is None:
+                session = new_session()
+            request.state.session = session
+            blocked = csrf_error(request, session)
+            if blocked is not None:
+                if issued:
+                    attach_session_cookie(blocked, session)
+                return blocked
+            response = await call_next(request)
+            if issued:
+                attach_session_cookie(response, session)
+            return response
+        if path in PUBLIC_PATHS or (path == "/login" and request.method == "POST"):
             return await call_next(request)
         try:
             session = session_from_request(request)
@@ -98,12 +147,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse({"detail": "Authentication required"}, status_code=401)
             return RedirectResponse("/login", status_code=303)
         request.state.session = session
-        if request.method not in SAFE_METHODS:
-            if not _origin_ok(request):
-                return JSONResponse({"detail": "CSRF origin check failed"}, status_code=403)
-            token = request.headers.get(CSRF_HEADER)
-            if not token or token != session.get("csrf"):
-                return JSONResponse({"detail": "CSRF token missing or invalid"}, status_code=403)
+        blocked = csrf_error(request, session)
+        if blocked is not None:
+            return blocked
         return await call_next(request)
 
     @app.get("/health")
@@ -113,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ok": True,
             "dry_run_only": cfg.dry_run_only,
             "auth_configured": auth_configured(cfg),
+            "auth_required": auth_required(cfg),
         }
 
     @app.get("/login")
@@ -122,6 +169,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/login")
     async def login(request: Request) -> JSONResponse:
         cfg = current_settings()
+        if not auth_required(cfg):
+            return RedirectResponse("/", status_code=303)
         secret, password_hash = resolve_auth_material(cfg)
         content_type = request.headers.get("content-type", "")
         password = ""
@@ -158,6 +207,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ok": True,
             "csrf": request.state.session["csrf"],
             "dry_run_only": cfg.dry_run_only,
+            "auth_required": auth_required(cfg),
             "platforms": list(PLATFORMS),
         }
 

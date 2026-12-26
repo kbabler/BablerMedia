@@ -13,7 +13,7 @@ async function api(path, options = {}) {
   }
   const response = await fetch(path, { ...options, headers });
   if (response.status === 401) {
-    window.location.href = "/login";
+    if (state.authRequired !== false) window.location.href = "/login";
     throw new Error("Authentication required");
   }
   const payload = await response.json().catch(() => ({}));
@@ -153,8 +153,10 @@ async function refreshJobs() {
 async function boot() {
   const session = await api("/api/session");
   state.csrf = session.csrf;
+  state.authRequired = Boolean(session.auth_required);
   state.platforms = session.platforms || [];
   document.getElementById("dry-run-badge").hidden = !session.dry_run_only;
+  document.getElementById("logout").hidden = !state.authRequired;
   const brands = await api("/api/brands");
   const select = document.getElementById("brand");
   const names = brands.brands || [];
@@ -166,7 +168,7 @@ async function boot() {
 
 document.getElementById("logout").addEventListener("click", async () => {
   await api("/logout", { method: "POST" });
-  window.location.href = "/login";
+  window.location.href = state.authRequired ? "/login" : "/";
 });
 
 document.getElementById("ingest-form").addEventListener("submit", async (event) => {

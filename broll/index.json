@@ -1,0 +1,18 @@
+[
+  {
+    "id": "porch-wide",
+    "description": "Front porch exterior wide shot",
+    "orientation": "landscape",
+    "license": "CC0",
+    "duration": 4.0,
+    "url": "https://example.invalid/porch-wide.mp4"
+  },
+  {
+    "id": "hands-desk",
+    "description": "Hands at desk writing notes",
+    "orientation": "portrait",
+    "license": "CC0",
+    "duration": 3.0,
+    "url": "https://example.invalid/hands-desk.mp4"
+  }
+]

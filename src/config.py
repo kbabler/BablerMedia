@@ -28,6 +28,8 @@ class CaptionStyle(BaseModel):
 
 CaptionPreset = Literal["clean_bottom", "bold_center"]
 CropMode = Literal["center"]
+VisualizerMode = Literal["showwaves", "showfreqs", "radial"]
+CoverStyle = Literal["blur_square", "cover_fill"]
 
 
 class BrandProfile(BaseModel):
@@ -41,6 +43,11 @@ class BrandProfile(BaseModel):
     crop_mode: CropMode = "center"
     audiogram_background: str = "0x101418"
     audiogram_wave_color: str | None = None
+    visualizer_mode: VisualizerMode = "showwaves"
+    visualizer_opacity: float = 0.68
+    visualizer_vignette: float = 0.0
+    visualizer_grain: float = 0.0
+    cover_style: CoverStyle = "blur_square"
     prompt_rules: list[str] = Field(default_factory=list)
 
     def wave_color(self) -> str:
@@ -75,6 +82,7 @@ class Settings(BaseSettings):
     studio_secret: str | None = Field(default=None, alias="STUDIO_SECRET")
     studio_password_hash: str | None = Field(default=None, alias="STUDIO_PASSWORD_HASH")
     studio_allow_lan: bool = Field(default=False, alias="STUDIO_ALLOW_LAN")
+    studio_auth_required: bool = Field(default=False, alias="STUDIO_AUTH_REQUIRED")
     dry_run_only: bool = Field(default=True, alias="DRY_RUN_ONLY")
 
     inbox_dir: Path = REPO_ROOT / "01_inbox"

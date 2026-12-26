@@ -16,6 +16,7 @@ from src.config import REPO_ROOT, Settings
 
 SESSION_COOKIE = "babler_studio_session"
 CSRF_HEADER = "x-csrf-token"
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SESSION_TTL_SECONDS = 60 * 60 * 12
 SCRYPT_N = 2**14
 SCRYPT_R = 8
@@ -131,10 +132,19 @@ def auth_configured(settings: Settings) -> bool:
     return True
 
 
+def is_loopback_host(host: str | None) -> bool:
+    return (host or "127.0.0.1").strip() in LOOPBACK_HOSTS
+
+
+def auth_required(settings: Settings) -> bool:
+    if settings.studio_auth_required or settings.studio_allow_lan:
+        return True
+    return not is_loopback_host(settings.studio_host)
+
+
 def assert_bind_allowed(settings: Settings) -> None:
     host = (settings.studio_host or "127.0.0.1").strip()
-    loopback = host in {"127.0.0.1", "localhost", "::1"}
-    if loopback:
+    if is_loopback_host(host):
         return
     if not settings.studio_allow_lan:
         raise RuntimeError(
@@ -143,3 +153,12 @@ def assert_bind_allowed(settings: Settings) -> None:
         )
     if not auth_configured(settings):
         raise RuntimeError("LAN bind requires STUDIO_SECRET and STUDIO_PASSWORD_HASH.")
+
+
+def assert_startup_allowed(settings: Settings) -> None:
+    assert_bind_allowed(settings)
+    if auth_required(settings) and not auth_configured(settings):
+        raise RuntimeError(
+            "STUDIO_SECRET and STUDIO_PASSWORD_HASH are required when "
+            "STUDIO_AUTH_REQUIRED=true, STUDIO_ALLOW_LAN=true, or the bind host is not loopback."
+        )
