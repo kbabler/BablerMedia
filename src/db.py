@@ -40,6 +40,7 @@ class JobRecord:
     error: str | None
     created_at: str
     updated_at: str
+    display_name: str | None = None
 
 
 class JobStore:
@@ -65,6 +66,19 @@ class JobStore:
                     status TEXT NOT NULL,
                     error TEXT,
                     created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    display_name TEXT
+                )
+                """
+            )
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+            if "display_name" not in columns:
+                conn.execute("ALTER TABLE jobs ADD COLUMN display_name TEXT")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS job_meta (
+                    job_slug TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
                 """
@@ -118,6 +132,46 @@ class JobStore:
         assert job is not None
         return job
 
+    def get_display_name(self, job_slug: str) -> str | None:
+        with self._connect() as conn:
+            meta = conn.execute(
+                "SELECT display_name FROM job_meta WHERE job_slug = ?",
+                (job_slug,),
+            ).fetchone()
+            if meta and meta["display_name"]:
+                return str(meta["display_name"])
+            row = conn.execute(
+                "SELECT display_name FROM jobs WHERE job_slug = ? ORDER BY updated_at DESC LIMIT 1",
+                (job_slug,),
+            ).fetchone()
+        if row and row["display_name"]:
+            return str(row["display_name"])
+        return None
+
+    def set_display_name(self, job_slug: str, display_name: str) -> str:
+        cleaned = " ".join(display_name.split())
+        if not cleaned:
+            raise ValueError("Job name cannot be empty")
+        if len(cleaned) > 80:
+            raise ValueError("Job name must be 80 characters or fewer")
+        now = utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO job_meta (job_slug, display_name, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(job_slug) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    updated_at = excluded.updated_at
+                """,
+                (job_slug, cleaned, now),
+            )
+            conn.execute(
+                "UPDATE jobs SET display_name = ?, updated_at = ? WHERE job_slug = ?",
+                (cleaned, now, job_slug),
+            )
+        return cleaned
+
     def mark_completed(self, content_hash: str) -> None:
         self._set_status(content_hash, "completed", None)
 
@@ -146,4 +200,5 @@ class JobStore:
             error=row["error"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            display_name=row["display_name"] if "display_name" in row.keys() else None,
         )

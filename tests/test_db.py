@@ -30,3 +30,12 @@ def test_failed_jobs_are_retried(tmp_path: Path):
     store.upsert_processing(digest, media, job_slug_for(media, digest), "personal")
     store.mark_failed(digest, "boom")
     assert store.should_skip(digest) is False
+
+
+def test_display_name_round_trip(tmp_path: Path):
+    store = JobStore(tmp_path / "jobs.sqlite")
+    store.upsert_processing("abc", tmp_path / "frontporch.m4a", "frontporch_123a555e", "personal")
+    assert store.get_display_name("frontporch_123a555e") is None
+    assert store.set_display_name("frontporch_123a555e", "  Front Porch  ") == "Front Porch"
+    assert store.get_display_name("frontporch_123a555e") == "Front Porch"
+    assert store.get_by_slug("frontporch_123a555e").display_name == "Front Porch"

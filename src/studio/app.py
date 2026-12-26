@@ -28,6 +28,7 @@ from src.studio.auth import (
     sign_session,
     verify_password,
 )
+from src.db import JobStore
 from src.studio.jobs import job_detail, list_studio_jobs
 from src.studio.media import media_response, resolve_job_file
 
@@ -40,6 +41,10 @@ _INGEST_STATE: dict[str, Any] = {"running": False, "error": None, "source": None
 
 class SocialCopyBody(BaseModel):
     text: str
+
+
+class JobNameBody(BaseModel):
+    display_name: str
 
 
 class PublishQueueBody(BaseModel):
@@ -227,6 +232,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return job_detail(slug, current_settings())
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.put("/api/jobs/{slug}/name")
+    def api_job_name(slug: str, body: JobNameBody) -> dict[str, Any]:
+        cfg = current_settings()
+        folder = cfg.ready_dir / slug
+        record = JobStore(cfg.db_path).get_by_slug(slug)
+        if record is None and not folder.is_dir():
+            raise HTTPException(status_code=404, detail=f"Unknown job {slug}")
+        try:
+            display_name = JobStore(cfg.db_path).set_display_name(slug, body.display_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "job_slug": slug, "display_name": display_name}
 
     @app.put("/api/jobs/{slug}/social-copy")
     def api_social_copy(slug: str, body: SocialCopyBody) -> dict[str, Any]:
