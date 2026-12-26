@@ -1,0 +1,16 @@
+{
+  "language": "en",
+  "text": "Start here and keep the closer",
+  "words": [
+    {"word": "Start", "start": 0.25, "end": 0.55, "probability": 0.99},
+    {"word": "here", "start": 0.55, "end": 0.85, "probability": 0.99},
+    {"word": "and", "start": 0.90, "end": 1.10, "probability": 0.98},
+    {"word": "keep", "start": 1.85, "end": 2.15, "probability": 0.98},
+    {"word": "the", "start": 2.15, "end": 2.35, "probability": 0.97},
+    {"word": "closer", "start": 2.35, "end": 2.70, "probability": 0.97}
+  ],
+  "segments": [
+    {"id": 1, "start": 0.25, "end": 1.10, "text": "Start here and", "words": []},
+    {"id": 2, "start": 1.85, "end": 2.70, "text": "keep the closer", "words": []}
+  ]
+}

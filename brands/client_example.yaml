@@ -1,0 +1,20 @@
+name: client_example
+loudness_lufs: -14
+tone: polished, confident, and brand-safe
+audience: prospective customers evaluating a product or service
+lut_path: null
+caption:
+  font: Arial
+  size: 68
+  primary_color: "&H00FFFFFF"
+  highlight_color: "&H0000D7FF"
+  outline_color: "&H00101010"
+  outline: 5
+  shadow: 0
+  margin_v: 240
+  words_per_line: 4
+prompt_rules:
+  - Stay on-message and avoid slang that the brand would not publish.
+  - Cut filler, false starts, and dead air longer than 0.45 seconds.
+  - Do not invent claims, prices, or testimonials.
+  - Vertical clips should lead with the strongest customer-facing line.

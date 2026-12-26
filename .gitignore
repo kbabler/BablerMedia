@@ -1,0 +1,35 @@
+# Secrets and local env
+.env
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Job tracker and caches
+*.sqlite
+*.sqlite3
+*.db
+.cache/
+models/
+
+# Working folders: keep the directories, ignore generated media
+01_inbox/**
+!01_inbox/.gitkeep
+!01_inbox/*.txt
+
+02_processing/**
+!02_processing/.gitkeep
+
+03_ready/**
+!03_ready/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
