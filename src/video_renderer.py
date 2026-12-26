@@ -14,7 +14,9 @@ def _even(value: int) -> int:
     return value if value % 2 == 0 else value - 1
 
 
-def vertical_crop_filter(media: MediaInfo) -> str:
+def vertical_crop_filter(media: MediaInfo, crop_mode: str = "center") -> str:
+    if crop_mode != "center":
+        crop_mode = "center"
     width = media.width
     height = media.height
     target_ratio = 9 / 16
@@ -33,7 +35,7 @@ def vertical_crop_filter(media: MediaInfo) -> str:
 
 
 def _video_filters(media: MediaInfo, brand: BrandProfile, ass_path: Path | None) -> str:
-    filters = [vertical_crop_filter(media)]
+    filters = [vertical_crop_filter(media, brand.crop_mode)]
     lut = brand.resolved_lut()
     if lut is not None:
         filters.append(f"lut3d=file='{escape_filter_path(lut)}'")

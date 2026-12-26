@@ -1,5 +1,7 @@
 google-genai==3.12.0
 faster-whisper==1.2.1
+# faster-whisper 1.2.1 still calls av.open(..., metadata_errors=...), which PyAV 19 removed.
+av<19
 pydantic==2.14.4
 pydantic-settings==2.16.4
 watchdog==7.1.1

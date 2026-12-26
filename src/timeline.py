@@ -119,22 +119,37 @@ def _pad_clamp(start: float, end: float, duration: float, pad: float) -> tuple[f
     return max(0.0, start - pad), min(duration, end + pad)
 
 
-def _merge_keeps(segments: list[TimelineSegment]) -> list[TimelineSegment]:
+def _separate_keeps(segments: list[TimelineSegment], frame_duration: Fraction) -> list[TimelineSegment]:
+    """Keep every validated segment as its own clip, even when padding makes neighbors touch."""
     if not segments:
         return []
-    ordered = sorted(segments, key=lambda item: item.start)
-    merged = [ordered[0]]
-    for segment in ordered[1:]:
-        current = merged[-1]
-        if segment.start <= current.end:
-            merged[-1] = TimelineSegment(
-                start=current.start,
-                end=max(current.end, segment.end),
-                reason=current.reason or segment.reason,
-            )
-        else:
-            merged.append(segment)
-    return merged
+    ordered = sorted(segments, key=lambda item: (item.start, item.end))
+    separated: list[TimelineSegment] = []
+    for segment in ordered:
+        start = segment.start
+        end = segment.end
+        if separated and start < separated[-1].end:
+            start = separated[-1].end
+        if end <= start:
+            end = start + frame_duration
+        separated.append(TimelineSegment(start=start, end=end, reason=segment.reason))
+    return separated
+
+
+def clamp_vertical_clip(
+    start: float,
+    end: float,
+    duration: float,
+    label: str,
+) -> tuple[float, float]:
+    clamped_start = min(max(start, 0.0), duration)
+    clamped_end = min(max(end, 0.0), duration)
+    if clamped_end <= clamped_start:
+        raise SegmentValidationError(
+            f"{label} is inverted or empty after clamping to media duration {duration:.3f}s: "
+            f"{start} -> {end}"
+        )
+    return clamped_start, clamped_end
 
 
 def source_to_timeline(source_time: Fraction, keeps: list[TimelineSegment]) -> Fraction | None:
@@ -168,9 +183,19 @@ def resolve_edit_plan(
             snapped_end = media.snap(media.duration)
         keeps.append(TimelineSegment(snapped_start, snapped_end, segment.reason))
 
-    keeps = _merge_keeps(keeps)
-    if not keeps:
-        raise SegmentValidationError("No usable keep segments after validation")
+    keeps = _separate_keeps(keeps, media.frame_duration)
+    media_end = media.snap(media.duration)
+    clamped_keeps: list[TimelineSegment] = []
+    for index, segment in enumerate(keeps, start=1):
+        end = min(segment.end, media_end if media_end > 0 else segment.end)
+        if end <= segment.start:
+            raise SegmentValidationError(
+                f"keep_segments[{index}] collapsed after padding and separation"
+            )
+        clamped_keeps.append(TimelineSegment(segment.start, end, segment.reason))
+    keeps = clamped_keeps
+    if len(keeps) != len(plan.keep_segments):
+        raise SegmentValidationError("Validated keep segment count changed during timeline resolve")
 
     cues: list[TimelineCue] = []
     for index, cue in enumerate(plan.b_roll_cues, start=1):
@@ -196,11 +221,20 @@ def resolve_edit_plan(
 
     clips: list[TimelineClip] = []
     for index, clip in enumerate(plan.vertical_clips[:3], start=1):
-        start, end = _as_range(clip.start, clip.end, duration, f"vertical_clips[{index}]")
+        start, end = clamp_vertical_clip(
+            clip.start,
+            clip.end,
+            duration,
+            f"vertical_clips[{index}]",
+        )
         snapped_start = media.snap(start)
         snapped_end = media.snap(end)
         if snapped_end <= snapped_start:
-            snapped_end = snapped_start + media.frame_duration
+            snapped_end = min(media.snap(media.duration), snapped_start + media.frame_duration)
+        if snapped_end <= snapped_start:
+            raise SegmentValidationError(
+                f"vertical_clips[{index}] is inverted or empty after snapping: {start} -> {end}"
+            )
         clips.append(
             TimelineClip(
                 start=snapped_start,

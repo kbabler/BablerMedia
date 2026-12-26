@@ -3,6 +3,8 @@ loudness_lufs: -14
 tone: polished, confident, and brand-safe
 audience: prospective customers evaluating a product or service
 lut_path: null
+caption_preset: clean_bottom
+crop_mode: center
 caption:
   font: Arial
   size: 68

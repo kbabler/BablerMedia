@@ -18,7 +18,7 @@ from src.caption_gen import write_clip_captions
 from src.config import BrandProfile, Settings, get_settings, load_brand
 from src.db import JobStore, hash_file, job_slug_for
 from src.ffmpeg_cmd import FFmpegError, require_ffmpeg
-from src.gemini_producer import produce_edit_plan
+from src.gemini_producer import produce_edit_plan, sanitize_social_pack
 from src.media_probe import probe_media
 from src.resolve_adapter import get_exporter
 from src.timeline import EditPlan, render_social_copy, resolve_edit_plan
@@ -147,6 +147,11 @@ def process_video(
                 settings,
                 notes=sidecar_notes(source),
             )
+        plan.social_pack = sanitize_social_pack(
+            plan.social_pack,
+            transcript,
+            sidecar_notes(source),
+        )
         (processing_dir / "edit_plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
 
         timeline = resolve_edit_plan(plan, media, pad_seconds=settings.keep_pad_seconds)
@@ -166,6 +171,7 @@ def process_video(
                 float(clip.end),
                 ass_path,
                 brand.caption,
+                caption_preset=brand.caption_preset,
             )
             ass_paths[index] = ass_path
 

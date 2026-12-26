@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from dotenv import load_dotenv
@@ -26,6 +26,10 @@ class CaptionStyle(BaseModel):
     words_per_line: int = 5
 
 
+CaptionPreset = Literal["clean_bottom", "bold_center"]
+CropMode = Literal["center"]
+
+
 class BrandProfile(BaseModel):
     name: str
     loudness_lufs: float = -16.0
@@ -33,6 +37,8 @@ class BrandProfile(BaseModel):
     audience: str = "general audience"
     lut_path: str | None = None
     caption: CaptionStyle = Field(default_factory=CaptionStyle)
+    caption_preset: CaptionPreset = "clean_bottom"
+    crop_mode: CropMode = "center"
     prompt_rules: list[str] = Field(default_factory=list)
 
     def resolved_lut(self, repo_root: Path = REPO_ROOT) -> Path | None:
@@ -52,8 +58,8 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
-    whisper_model: str = Field(default="base", alias="WHISPER_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+    whisper_model: str = Field(default="small", alias="WHISPER_MODEL")
     whisper_device: str = Field(default="cpu", alias="WHISPER_DEVICE")
     resolve_adapter: str = Field(default="fcpxml", alias="RESOLVE_ADAPTER")
 

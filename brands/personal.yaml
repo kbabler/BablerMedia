@@ -3,6 +3,8 @@ loudness_lufs: -16
 tone: conversational, warm, and direct
 audience: friends, followers, and a personal audience
 lut_path: null
+caption_preset: clean_bottom
+crop_mode: center
 caption:
   font: Arial
   size: 72

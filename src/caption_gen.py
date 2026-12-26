@@ -46,7 +46,19 @@ def _chunk_words(words: list[WordStamp], size: int) -> list[list[WordStamp]]:
     return [words[index : index + size] for index in range(0, len(words), size)]
 
 
-def build_ass(words: list[WordStamp], style: CaptionStyle, play_res: tuple[int, int] = (1080, 1920)) -> str:
+def _preset_layout(caption_preset: str, style: CaptionStyle) -> tuple[int, int]:
+    if caption_preset == "bold_center":
+        return 5, 40
+    return 2, style.margin_v
+
+
+def build_ass(
+    words: list[WordStamp],
+    style: CaptionStyle,
+    play_res: tuple[int, int] = (1080, 1920),
+    caption_preset: str = "clean_bottom",
+) -> str:
+    alignment, margin_v = _preset_layout(caption_preset, style)
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {play_res[0]}
@@ -56,7 +68,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{style.font},{style.size},{style.primary_color},{style.highlight_color},{style.outline_color},&H64000000,-1,0,0,0,100,100,0,0,1,{style.outline},{style.shadow},2,60,60,{style.margin_v},1
+Style: Default,{style.font},{style.size},{style.primary_color},{style.highlight_color},{style.outline_color},&H64000000,-1,0,0,0,100,100,0,0,1,{style.outline},{style.shadow},{alignment},60,60,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -86,8 +98,12 @@ def write_clip_captions(
     clip_end: float,
     output_path: Path,
     style: CaptionStyle,
+    caption_preset: str = "clean_bottom",
 ) -> Path:
     remapped = remap_words(transcript.words, clip_start, clip_end)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(build_ass(remapped, style), encoding="utf-8")
+    output_path.write_text(
+        build_ass(remapped, style, caption_preset=caption_preset),
+        encoding="utf-8",
+    )
     return output_path

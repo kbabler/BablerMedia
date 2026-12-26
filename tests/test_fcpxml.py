@@ -72,3 +72,47 @@ def test_fcpxml_uses_media_rep_and_snapped_times(tmp_path: Path):
     marker = clip.find("marker")
     assert marker is not None
     assert "high" in marker.attrib["value"]
+
+
+def test_fcpxml_emits_one_spine_clip_per_keep_segment(tmp_path: Path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    media = MediaInfo(
+        path=source,
+        duration=Fraction(18, 1),
+        width=1080,
+        height=1920,
+        frame_rate=Fraction(30, 1),
+        video_codec="hevc",
+        audio_codec="aac",
+        audio_sample_rate=44100,
+        audio_channels=2,
+        has_video=True,
+        has_audio=True,
+    )
+    plan = EditPlan.model_validate(
+        {
+            "keep_segments": [
+                {"start": 0.0, "end": 3.86, "reason": "Opening"},
+                {"start": 4.46, "end": 8.56, "reason": "Trail"},
+                {"start": 8.72, "end": 11.88, "reason": "Voter beat"},
+                {"start": 13.24, "end": 17.12, "reason": "Close"},
+            ],
+            "vertical_clips": [],
+        }
+    )
+    timeline = resolve_edit_plan(plan, media, pad_seconds=0.08)
+    output = tmp_path / "parity.fcpxml"
+    export_fcpxml(timeline, output, "parity")
+    root = ET.fromstring(output.read_text(encoding="utf-8").split("<!DOCTYPE fcpxml>\n", 1)[1])
+    spine_clips = root.findall("./library/event/project/sequence/spine/asset-clip")
+
+    assert len(timeline.keep_segments) == len(plan.keep_segments)
+    assert len(spine_clips) == len(plan.keep_segments)
+    offsets = [clip.attrib["offset"] for clip in spine_clips]
+    starts = [clip.attrib["start"] for clip in spine_clips]
+    durations = [clip.attrib["duration"] for clip in spine_clips]
+    assert offsets[0] == "0s"
+    assert starts[2] != starts[1]
+    assert all(duration.endswith("s") for duration in durations)
+    assert "Voter beat" in spine_clips[2].attrib["name"]

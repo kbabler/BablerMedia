@@ -42,8 +42,8 @@ Put your Gemini key in `.env`:
 
 ```
 GEMINI_API_KEY=your_key_here
-GEMINI_MODEL=gemini-2.5-flash
-WHISPER_MODEL=base
+GEMINI_MODEL=gemini-3.5-flash-lite
+WHISPER_MODEL=small
 WHISPER_DEVICE=cpu
 RESOLVE_ADAPTER=fcpxml
 ```
@@ -88,7 +88,7 @@ The EDL is timed from `01:00:00:00`, Resolve's default timeline start. Marker co
 
 ## Brands
 
-Profiles live in `brands/*.yaml`. Duplicate `brands/personal.yaml` or `brands/client_example.yaml`, change caption style, loudness, tone, audience, optional `.cube` LUT path, and prompt rules, then pass the new stem with `--brand`.
+Profiles live in `brands/*.yaml`. Duplicate `brands/personal.yaml` or `brands/client_example.yaml`, change caption style, optional `caption_preset` (`clean_bottom` or `bold_center`), `crop_mode` (`center`), loudness, tone, audience, optional `.cube` LUT path, and prompt rules, then pass the new stem with `--brand`. Existing profiles without those style fields keep the defaults.
 
 - `personal` targets -16 LUFS
 - commercial / client profiles target -14 LUFS

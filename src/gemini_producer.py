@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 import json
+import re
 import time
+from datetime import date
 from typing import Any
 
 from src.config import BrandProfile, Settings
 from src.media_probe import MediaInfo
-from src.timeline import EditPlan, SegmentValidationError, resolve_edit_plan
+from src.timeline import EditPlan, SegmentValidationError, SocialPack, resolve_edit_plan
 from src.transcribe import Transcript
+
+YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 
 
 class GeminiProducerError(RuntimeError):
     """Raised when Gemini cannot return a usable edit plan."""
+
+
+def current_year() -> int:
+    return date.today().year
 
 
 def _transcript_payload(transcript: Transcript) -> list[dict[str, Any]]:
@@ -29,18 +37,59 @@ def _transcript_payload(transcript: Transcript) -> list[dict[str, Any]]:
     return [{"start": word.start, "end": word.end, "text": word.word} for word in transcript.words]
 
 
+def grounded_years(transcript: Transcript, notes: str | None = None) -> set[str]:
+    haystack = " ".join(
+        part
+        for part in (transcript.text, notes or "", *(segment.get("text") or "" for segment in transcript.segments))
+        if part
+    )
+    return set(YEAR_RE.findall(haystack))
+
+
+def _strip_ungrounded_years(text: str, allowed_years: set[str]) -> str:
+    def replace(match: re.Match[str]) -> str:
+        year = match.group(0)
+        return year if year in allowed_years else ""
+
+    cleaned = YEAR_RE.sub(replace, text)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r" ?#(?=\s|$)", "", cleaned)
+    return cleaned.strip(" -_,;:")
+
+
+def sanitize_social_pack(
+    pack: SocialPack,
+    transcript: Transcript,
+    notes: str | None = None,
+) -> SocialPack:
+    allowed = grounded_years(transcript, notes)
+    return SocialPack(
+        titles=[_strip_ungrounded_years(item, allowed) for item in pack.titles if item.strip()],
+        captions=[_strip_ungrounded_years(item, allowed) for item in pack.captions if item.strip()],
+        hashtags=[
+            tag
+            for tag in (_strip_ungrounded_years(item, allowed) for item in pack.hashtags)
+            if tag and tag != "#"
+        ],
+        description=_strip_ungrounded_years(pack.description, allowed),
+    )
+
+
 def build_prompt(
     media: MediaInfo,
     transcript: Transcript,
     brand: BrandProfile,
     notes: str | None,
     dead_air_seconds: float,
+    year: int | None = None,
 ) -> str:
     rules = "\n".join(f"- {rule}" for rule in brand.prompt_rules) or "- Keep the cut honest and concise."
     notes_block = notes.strip() if notes else "(none)"
+    year = year or current_year()
     return f"""
 You are a senior short-form producer. Return a JSON edit plan for this talking-head video.
 
+Current year: {year}
 Media duration seconds: {media.duration_seconds:.3f}
 Brand: {brand.name}
 Tone: {brand.tone}
@@ -50,9 +99,13 @@ Rules:
 {rules}
 - Remove dead air longer than {dead_air_seconds:.2f} seconds.
 - keep_segments must be chronological, non-inverted, and inside 0..duration.
+- Keep adjacent keep_segments separate; do not collapse a short beat such as 8.72-11.88 into a neighbor.
 - Provide at most 3 vertical_clips suitable for 9:16 social posts.
+- vertical_clips start/end must stay inside 0..duration.
 - B-roll cues mark moments that would benefit from cutaway footage.
 - Do not invent quotes that are not in the transcript.
+- The current year is {year}. Do not invent event years, election years, or campaign years.
+- Hashtags, titles, captions, and descriptions may include a year only when that year is spoken in the transcript or creator notes.
 
 Optional creator notes:
 {notes_block}
@@ -99,6 +152,7 @@ def produce_edit_plan(
                 plan = EditPlan.model_validate(parsed)
             else:
                 plan = EditPlan.model_validate_json(response.text or "{}")
+            plan.social_pack = sanitize_social_pack(plan.social_pack, transcript, notes)
             resolve_edit_plan(plan, media, pad_seconds=settings.keep_pad_seconds)
             return plan
         except (SegmentValidationError, ValueError, GeminiProducerError) as exc:

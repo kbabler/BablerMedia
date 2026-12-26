@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -86,7 +87,7 @@ def export_fcpxml(timeline: ResolvedTimeline, output_path: Path, project_name: s
         "          <spine>",
     ]
 
-    offset = timeline.media.frame_duration * 0
+    offset = Fraction(0)
     for index, segment in enumerate(timeline.keep_segments, start=1):
         clip_name = escape(segment.reason or f"Keep {index}")
         lines.append(
@@ -98,6 +99,13 @@ def export_fcpxml(timeline: ResolvedTimeline, output_path: Path, project_name: s
             lines.append(_marker_xml(cue, segment.start, media.frame_duration))
         lines.append("            </asset-clip>")
         offset += segment.duration
+
+    spine_clips = sum(1 for line in lines if "<asset-clip " in line)
+    if spine_clips != len(timeline.keep_segments):
+        raise ValueError(
+            f"FCPXML spine clip count {spine_clips} does not match "
+            f"{len(timeline.keep_segments)} keep segments"
+        )
 
     lines.extend(
         [
