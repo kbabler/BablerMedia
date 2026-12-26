@@ -88,6 +88,33 @@ python -m src.publish status
 
 Packets land in `04_publish/{job_slug}/{platform}/` with media references, titles, captions, hashtags, and the source job hash. Tokens stay in `.env`; they are never written to SQLite or packet manifests. `run` defaults to dry-run and writes deterministic receipts. Live platform uploads stay gated.
 
+## Studio UI
+
+The local cockpit wraps the same pipeline and publish queue. It binds to `127.0.0.1:8765` and refuses a LAN bind unless `STUDIO_ALLOW_LAN=true` and auth is configured.
+
+```bash
+python -m src.studio hash-password
+```
+
+Put the printed hash and a long random secret in `.env`:
+
+```
+STUDIO_HOST=127.0.0.1
+STUDIO_PORT=8765
+STUDIO_SECRET=replace_with_a_long_random_string
+STUDIO_PASSWORD_HASH=scrypt$...
+STUDIO_ALLOW_LAN=false
+DRY_RUN_ONLY=true
+```
+
+Then start the server and open [http://127.0.0.1:8765](http://127.0.0.1:8765):
+
+```bash
+python -m src.studio
+```
+
+Unauthenticated `/api/*` and media routes return 401. Session cookies are HttpOnly and SameSite=Lax. Mutations require a CSRF token and a same-origin check. Live publish stays rejected while `DRY_RUN_ONLY=true`. Optional `auth.json` can hold the same secret and hash; it is gitignored.
+
 ## Resolve import
 
 DaVinci Resolve Free drops FCPXML markers on import, so markers travel in the EDL sidecar.
@@ -121,4 +148,4 @@ python -m src.pipeline run path\to\clip.mp4 --brand personal --edit-plan tests\f
 pytest
 ```
 
-Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, hash-based skip, audio-only probing, audio FCPXML flags, caption `play_res`, publish state transitions, and per-platform packet constraints. The smoke tests build a short synthetic MP4 and a synthetic WAV, then run probe, audio prep, captions, FCPXML export, and 9:16 / hero renders from the fixture edit plan. Publish dry-run tests use local ready outputs and do not call external networks.
+Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, hash-based skip, audio-only probing, audio FCPXML flags, caption `play_res`, publish state transitions, per-platform packet constraints, studio auth, and studio API smoke checks. The smoke tests build a short synthetic MP4 and a synthetic WAV, then run probe, audio prep, captions, FCPXML export, and 9:16 / hero renders from the fixture edit plan. Publish dry-run tests use local ready outputs and do not call external networks.

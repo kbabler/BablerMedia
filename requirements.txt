@@ -9,3 +9,7 @@ rich==15.0.0
 PyYAML==6.0.5
 python-dotenv==1.2.5
 pytest==9.2.0
+fastapi==0.115.14
+uvicorn==0.34.3
+python-multipart==0.0.20
+httpx==0.28.1

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BablerMedia Studio — Login</title>
+  <link rel="stylesheet" href="/static/studio.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <p class="eyebrow">Local studio</p>
+    <h1>BablerMedia</h1>
+    <p class="lede">Sign in to review jobs, preview cuts, and approve dry-run packets. This cockpit stays on this machine.</p>
+    <form id="login-form">
+      <label for="password">Studio password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Enter studio</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </main>
+  <script src="/static/login.js"></script>
+</body>
+</html>

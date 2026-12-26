@@ -78,6 +78,13 @@ class JobStore:
             ).fetchone()
         return self._row_to_job(row) if row else None
 
+    def list_jobs(self) -> list[JobRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM jobs ORDER BY updated_at DESC, job_slug"
+            ).fetchall()
+        return [self._row_to_job(row) for row in rows]
+
     def get_by_slug(self, job_slug: str) -> JobRecord | None:
         with self._connect() as conn:
             row = conn.execute(
