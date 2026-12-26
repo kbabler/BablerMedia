@@ -116,3 +116,39 @@ def test_fcpxml_emits_one_spine_clip_per_keep_segment(tmp_path: Path):
     assert starts[2] != starts[1]
     assert all(duration.endswith("s") for duration in durations)
     assert "Voter beat" in spine_clips[2].attrib["name"]
+
+
+def test_audio_only_fcpxml_sets_has_video_0_and_has_audio_1(tmp_path: Path):
+    source = tmp_path / "episode.wav"
+    source.write_bytes(b"fake")
+    media = MediaInfo(
+        path=source,
+        duration=Fraction(3, 1),
+        width=1920,
+        height=1080,
+        frame_rate=Fraction(30, 1),
+        video_codec=None,
+        audio_codec="pcm_s16le",
+        audio_sample_rate=48000,
+        audio_channels=1,
+        has_video=False,
+        has_audio=True,
+    )
+    plan = EditPlan.model_validate(
+        {
+            "keep_segments": [{"start": 0.2, "end": 1.4, "reason": "Hook"}],
+            "vertical_clips": [],
+        }
+    )
+    timeline = resolve_edit_plan(plan, media, pad_seconds=0.08)
+    output = tmp_path / "audio.fcpxml"
+    export_fcpxml(timeline, output, "episode")
+    root = ET.fromstring(output.read_text(encoding="utf-8").split("<!DOCTYPE fcpxml>\n", 1)[1])
+    asset = root.find("./resources/asset")
+    assert asset is not None
+    assert asset.attrib["hasVideo"] == "0"
+    assert asset.attrib["hasAudio"] == "1"
+    media_rep = asset.find("media-rep")
+    assert media_rep is not None
+    assert media_rep.attrib["kind"] == "original-media"
+    assert "episode.wav" in media_rep.attrib["src"]

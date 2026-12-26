@@ -5,6 +5,8 @@ audience: friends, followers, and a personal audience
 lut_path: null
 caption_preset: clean_bottom
 crop_mode: center
+audiogram_background: "0x101418"
+audiogram_wave_color: null
 caption:
   font: Arial
   size: 72

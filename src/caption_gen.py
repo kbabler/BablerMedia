@@ -92,6 +92,23 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header + "\n".join(events) + ("\n" if events else "")
 
 
+def remap_words_across_keeps(words: list[WordStamp], keeps: list[tuple[float, float]]) -> list[WordStamp]:
+    remapped: list[WordStamp] = []
+    cursor = 0.0
+    for start, end in keeps:
+        for word in remap_words(words, start, end):
+            remapped.append(
+                WordStamp(
+                    word=word.word,
+                    start=word.start + cursor,
+                    end=word.end + cursor,
+                    probability=word.probability,
+                )
+            )
+        cursor += max(0.0, end - start)
+    return remapped
+
+
 def write_clip_captions(
     transcript: Transcript,
     clip_start: float,
@@ -99,11 +116,29 @@ def write_clip_captions(
     output_path: Path,
     style: CaptionStyle,
     caption_preset: str = "clean_bottom",
+    play_res: tuple[int, int] = (1080, 1920),
 ) -> Path:
     remapped = remap_words(transcript.words, clip_start, clip_end)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
-        build_ass(remapped, style, caption_preset=caption_preset),
+        build_ass(remapped, style, play_res=play_res, caption_preset=caption_preset),
+        encoding="utf-8",
+    )
+    return output_path
+
+
+def write_hero_captions(
+    transcript: Transcript,
+    keeps: list[tuple[float, float]],
+    output_path: Path,
+    style: CaptionStyle,
+    caption_preset: str = "clean_bottom",
+    play_res: tuple[int, int] = (1920, 1080),
+) -> Path:
+    remapped = remap_words_across_keeps(transcript.words, keeps)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        build_ass(remapped, style, play_res=play_res, caption_preset=caption_preset),
         encoding="utf-8",
     )
     return output_path

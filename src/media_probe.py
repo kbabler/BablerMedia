@@ -143,8 +143,26 @@ def probe_media(path: Path) -> MediaInfo:
     fmt = payload.get("format") or {}
     video = _stream(streams, "video")
     audio = _stream(streams, "audio")
+    if video is None and audio is None:
+        raise ValueError(f"No audio or video stream found in {path}")
+
     if video is None:
-        raise ValueError(f"No video stream found in {path}")
+        duration_raw = (audio or {}).get("duration") or fmt.get("duration")
+        if duration_raw in (None, "N/A"):
+            raise ValueError(f"Could not read duration for {path}")
+        return MediaInfo(
+            path=path,
+            duration=Fraction(str(duration_raw)),
+            width=1920,
+            height=1080,
+            frame_rate=Fraction(30, 1),
+            video_codec=None,
+            audio_codec=audio.get("codec_name") if audio else None,
+            audio_sample_rate=int(audio["sample_rate"]) if audio and audio.get("sample_rate") else None,
+            audio_channels=int(audio["channels"]) if audio and audio.get("channels") else None,
+            has_video=False,
+            has_audio=True,
+        )
 
     rate = parse_rate(video.get("r_frame_rate") or video.get("avg_frame_rate"))
     duration_raw = video.get("duration") or fmt.get("duration")

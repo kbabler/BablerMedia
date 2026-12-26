@@ -1,6 +1,7 @@
 import pytest
 
-from src.caption_gen import remap_words
+from src.caption_gen import build_ass, remap_words
+from src.config import CaptionStyle
 from src.transcribe import WordStamp
 
 
@@ -25,3 +26,14 @@ def test_partial_overlap_is_clamped_to_clip_bounds():
     assert len(remapped) == 1
     assert remapped[0].start == pytest.approx(0.0)
     assert remapped[0].end == pytest.approx(0.3)
+
+
+def test_caption_play_res_matches_vertical_and_hero_frames():
+    words = [WordStamp("Hello", 0.0, 0.4)]
+    style = CaptionStyle()
+    vertical = build_ass(words, style, play_res=(1080, 1920))
+    hero = build_ass(words, style, play_res=(1920, 1080))
+    assert "PlayResX: 1080" in vertical
+    assert "PlayResY: 1920" in vertical
+    assert "PlayResX: 1920" in hero
+    assert "PlayResY: 1080" in hero

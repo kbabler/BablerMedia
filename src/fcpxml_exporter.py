@@ -59,6 +59,7 @@ def export_fcpxml(timeline: ResolvedTimeline, output_path: Path, project_name: s
         channels = media.audio_channels or 2
         rate = media.audio_sample_rate or 48000
         audio_attrs = f' hasAudio="1" audioSources="1" audioChannels="{channels}" audioRate="{rate}"'
+    video_attrs = ' hasVideo="1" format="r1" videoSources="1"' if media.has_video else ' hasVideo="0" format="r1"'
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -72,7 +73,7 @@ def export_fcpxml(timeline: ResolvedTimeline, output_path: Path, project_name: s
         ),
         (
             f'    <asset id="r2" name="{escape(media.path.name)}" start="0s" '
-            f'duration="{format_fcpx_time(asset_duration)}" hasVideo="1" format="r1" videoSources="1"{audio_attrs}>'
+            f'duration="{format_fcpx_time(asset_duration)}"{video_attrs}{audio_attrs}>'
         ),
         f'      <media-rep kind="original-media" src="{src}"/>',
         "    </asset>",

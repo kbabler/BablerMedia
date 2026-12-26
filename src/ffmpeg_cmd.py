@@ -66,3 +66,12 @@ def escape_filter_path(path: Path) -> str:
         .replace("[", r"\[")
         .replace("]", r"\]")
     )
+
+
+def stage_filter_file(source: Path, workdir: Path, staged_name: str) -> str:
+    """Copy a sidecar into workdir and return a relative name safe for ass/lut filters."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    destination = workdir / staged_name
+    if source.resolve() != destination.resolve():
+        destination.write_bytes(source.read_bytes())
+    return staged_name
