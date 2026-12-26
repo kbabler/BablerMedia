@@ -4,23 +4,116 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BablerMedia Studio</title>
+  <link rel="preload" href="/static/fonts/Oswald-Variable.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/static/studio.css">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <p class="eyebrow">Local cockpit</p>
-      <h1>BablerMedia Studio</h1>
-    </div>
+    <h1>BablerMedia Studio</h1>
     <div class="topbar-meta">
-      <span id="dry-run-badge" class="badge">DRY RUN ONLY</span>
+      <span id="dry-run-badge" class="badge amber">DRY RUN ONLY</span>
+      <button id="open-ingest" type="button">+ Ingest</button>
       <button id="logout" type="button" class="ghost">Log out</button>
     </div>
   </header>
 
-  <section class="ingest panel">
-    <h2>Ingest</h2>
-    <form id="ingest-form" class="ingest-grid">
+  <div class="shell">
+    <aside class="rail">
+      <div class="rail-head">
+        <h2>Jobs</h2>
+        <span id="job-count" class="muted tabular">0</span>
+      </div>
+      <div id="job-list" class="job-list"></div>
+    </aside>
+
+    <main class="stage">
+      <section id="empty-detail" class="empty-stage">
+        <p class="muted">Select a job to preview media, Resolve sidecars, and the publish queue.</p>
+      </section>
+
+      <section id="job-stage" class="hidden">
+        <header class="stage-head">
+          <div>
+            <p id="job-brand" class="eyebrow"></p>
+            <h2 id="job-title" class="tabular"></h2>
+          </div>
+          <span id="job-status" class="pill slate"></span>
+        </header>
+
+        <nav class="tabs" aria-label="Job views">
+          <button type="button" class="tab active" data-tab="media">Media</button>
+          <button type="button" class="tab" data-tab="copy">Copy &amp; Resolve</button>
+          <button type="button" class="tab" data-tab="publish">Publish Queue</button>
+        </nav>
+
+        <section id="tab-media" class="tab-panel">
+          <div class="hero-block">
+            <p class="player-label">HERO 16:9</p>
+            <div class="hero-frame">
+              <video id="hero-player" controls playsinline></video>
+            </div>
+          </div>
+          <div id="vertical-strip" class="vertical-strip"></div>
+        </section>
+
+        <section id="tab-copy" class="tab-panel hidden">
+          <div class="copy-grid">
+            <div>
+              <label class="block">
+                social_copy.md
+                <textarea id="social-copy" rows="16"></textarea>
+              </label>
+              <button id="save-copy" type="button">Save social copy</button>
+            </div>
+            <div class="path-stack">
+              <label>
+                FCPXML
+                <div class="copy-row">
+                  <input id="fcpxml-path" readonly>
+                  <button type="button" data-copy="fcpxml-path">Copy</button>
+                </div>
+              </label>
+              <label>
+                Markers EDL
+                <div class="copy-row">
+                  <input id="edl-path" readonly>
+                  <button type="button" data-copy="edl-path">Copy</button>
+                </div>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-publish" class="tab-panel hidden">
+          <div id="platform-list" class="platform-table"></div>
+          <div class="sticky-actions">
+            <button id="queue-job" type="button">Queue packets</button>
+            <button id="approve-job" type="button">Approve selected</button>
+            <button id="dry-run-job" type="button">Dry-run approved</button>
+            <p id="publish-status" class="muted"></p>
+          </div>
+          <article id="substack-panel" class="draft-card hidden">
+            <div class="draft-head">
+              <h3>Substack draft.md</h3>
+              <div class="actions">
+                <button id="copy-draft" type="button">Copy draft.md</button>
+                <a id="download-draft" class="button" download="draft.md">Download draft.md</a>
+              </div>
+            </div>
+            <pre id="substack-draft" class="draft-preview"></pre>
+          </article>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <div id="ingest-drawer" class="drawer hidden" role="dialog" aria-labelledby="ingest-title">
+    <div class="drawer-backdrop" data-close-ingest></div>
+    <form id="ingest-form" class="drawer-panel">
+      <div class="drawer-head">
+        <h2 id="ingest-title">Ingest</h2>
+        <button type="button" class="ghost" data-close-ingest>Close</button>
+      </div>
       <label>
         Brand
         <select id="brand" name="brand"></select>
@@ -33,94 +126,16 @@
         Cover image
         <input id="cover" name="cover" type="file" accept="image/*">
       </label>
-      <label class="notes">
+      <label>
         Notes
-        <textarea id="notes" name="notes" rows="2" placeholder="Optional producer notes"></textarea>
+        <textarea id="notes" name="notes" rows="4" placeholder="Optional producer notes"></textarea>
       </label>
       <button type="submit">Process job</button>
+      <p id="ingest-status" class="muted"></p>
     </form>
-    <p id="ingest-status" class="muted"></p>
-  </section>
-
-  <div class="layout">
-    <aside class="panel jobs-panel">
-      <h2>Jobs</h2>
-      <div id="job-list" class="job-list"></div>
-    </aside>
-
-    <main class="detail">
-      <section class="panel" id="empty-detail">
-        <p class="muted">Select a job to preview the hero cut, verticals, Resolve sidecars, and publish packets.</p>
-      </section>
-
-      <section class="panel hidden" id="job-detail">
-        <div class="detail-head">
-          <div>
-            <p class="eyebrow" id="job-brand"></p>
-            <h2 id="job-title"></h2>
-            <p class="muted" id="job-status"></p>
-          </div>
-        </div>
-
-        <div class="players">
-          <figure>
-            <figcaption>HERO 16:9</figcaption>
-            <video id="hero-player" controls playsinline></video>
-          </figure>
-          <figure>
-            <figcaption>Vertical 9:16</figcaption>
-            <video id="vertical-player" controls playsinline></video>
-            <div id="vertical-picker" class="chip-row"></div>
-          </figure>
-        </div>
-
-        <div class="paths">
-          <label>
-            FCPXML
-            <div class="copy-row">
-              <input id="fcpxml-path" readonly>
-              <button type="button" data-copy="fcpxml-path">Copy</button>
-            </div>
-          </label>
-          <label>
-            Markers EDL
-            <div class="copy-row">
-              <input id="edl-path" readonly>
-              <button type="button" data-copy="edl-path">Copy</button>
-            </div>
-          </label>
-        </div>
-
-        <label class="block">
-          Social copy
-          <textarea id="social-copy" rows="8"></textarea>
-        </label>
-        <button id="save-copy" type="button">Save social copy</button>
-      </section>
-
-      <section class="panel hidden" id="approval-console">
-        <h2>Approval console</h2>
-        <p class="muted">Stage packets, approve platforms, then dry-run. Live publish stays blocked while DRY_RUN_ONLY is true.</p>
-        <div id="platform-list" class="platform-list"></div>
-        <div class="actions">
-          <button id="queue-job" type="button">Queue packets</button>
-          <button id="approve-job" type="button">Approve selected</button>
-          <button id="dry-run-job" type="button">Dry-run approved</button>
-        </div>
-        <p id="publish-status" class="muted"></p>
-      </section>
-
-      <section class="panel hidden" id="substack-panel">
-        <h2>Substack draft</h2>
-        <textarea id="substack-draft" rows="12" readonly></textarea>
-        <div class="actions">
-          <button id="copy-draft" type="button">Copy draft.md</button>
-          <a id="download-draft" class="button" download="draft.md">Download draft.md</a>
-        </div>
-      </section>
-    </main>
   </div>
 
+  <div id="toast" class="toast hidden" role="status">Copied</div>
   <script src="/static/studio.js"></script>
 </body>
 </html>

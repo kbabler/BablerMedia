@@ -268,4 +268,6 @@ def test_publish_queue_approve_dry_run_and_live_block(tmp_path: Path):
     assert detail["packets"]["substack"]["draft"]
     draft = client.get(f"/api/media/{JOB}/substack/draft.md")
     assert draft.status_code == 200
-    assert "Substack" in draft.text or draft.text
+    assert draft.text
+    assert "# Social copy:" not in draft.text
+    assert draft.text.startswith("# Front Porch Hook")

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from src.media_probe import MediaInfo, snap_seconds
 
@@ -35,11 +35,26 @@ class VerticalClip(BaseModel):
     hook: str = ""
 
 
+class PullQuote(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    quote: str
+    start: float = Field(default=0.0, validation_alias=AliasChoices("start", "start_sec"))
+    context: str = ""
+
+
+class Newsletter(BaseModel):
+    synopsis: str = ""
+    takeaways: list[str] = Field(default_factory=list)
+    pull_quotes: list[PullQuote] = Field(default_factory=list)
+
+
 class SocialPack(BaseModel):
     titles: list[str] = Field(default_factory=list)
     captions: list[str] = Field(default_factory=list)
     hashtags: list[str] = Field(default_factory=list)
     description: str = ""
+    newsletter: Newsletter | None = None
 
 
 class EditPlan(BaseModel):

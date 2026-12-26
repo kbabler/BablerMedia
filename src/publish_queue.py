@@ -18,6 +18,7 @@ from src.publishers.base import (
     canonical_json,
     idempotency_key,
 )
+from src.publishers.substack import render_substack_draft
 from src.timeline import EditPlan
 
 PUBLISH_STATUSES = (
@@ -379,17 +380,13 @@ def build_platform_packet(job: ReadyJob, platform: str, repo_root: Path) -> Publ
             )
     elif platform == "substack":
         media = longform or (job.verticals[0] if job.verticals else None)
-        body_parts = [
-            pack.description or _caption_for(job.plan, 0),
-            "",
-            job.notes.strip(),
-        ]
+        media_path = _media_ref(media) if media else ""
         items.append(
             PublishItem(
                 kind="draft",
-                media_path=_media_ref(media) if media else "",
+                media_path=media_path,
                 title=_title_for(job.plan, 0, job.job_slug),
-                caption="\n".join(part for part in body_parts if part is not None).strip(),
+                caption=render_substack_draft(job.plan, media_path, job.job_slug),
                 hashtags=hashtags,
                 privacy="private",
                 notes=job.notes,
@@ -425,10 +422,7 @@ def write_packet(packet: PublishPacket, publish_dir: Path) -> Path:
     if packet.platform == "substack" and packet.items:
         draft = folder / "draft.md"
         item = packet.items[0]
-        draft.write_text(
-            f"# {item.title}\n\n{item.caption}\n\nMedia: `{item.media_path}`\n",
-            encoding="utf-8",
-        )
+        draft.write_text(item.caption.rstrip() + "\n", encoding="utf-8")
     return path
 
 

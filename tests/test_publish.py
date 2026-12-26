@@ -322,5 +322,9 @@ def test_frontporch_dry_run_without_network(tmp_path: Path, monkeypatch: pytest.
     assert receipt["mode"] == "dry_run"
     draft = publish_dir / "frontporch_123a555e" / "substack" / "draft.md"
     assert draft.exists()
+    draft_text = draft.read_text(encoding="utf-8")
+    assert draft_text.startswith("# The Independent Movement Is Real")
+    assert "# Social copy:" not in draft_text
+    assert "**Media:** `frontporch_123a555e_HERO.mp4`" in draft_text
     store = PublishStore(db_path)
     assert {row.status for row in store.list_jobs("frontporch_123a555e")} == {"dry_run"}
