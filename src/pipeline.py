@@ -84,6 +84,7 @@ def process_video(
     edit_plan_path: Path | None = None,
     transcript_path: Path | None = None,
     skip_transcribe: bool = False,
+    keep_broll: bool = False,
 ) -> Path:
     require_ffmpeg()
     source = source.resolve()
@@ -141,8 +142,10 @@ def process_video(
                 model_name=settings.whisper_model,
                 device=settings.whisper_device,
             )
-        (processing_dir / "transcript.json").write_text(
-            json.dumps(transcript.to_dict(), indent=2),
+        transcript_payload = json.dumps(transcript.to_dict(), indent=2)
+        (processing_dir / "transcript.json").write_text(transcript_payload, encoding="utf-8")
+        (processing_dir / "broadcast.transcript.json").write_text(
+            transcript_payload,
             encoding="utf-8",
         )
 
@@ -163,6 +166,18 @@ def process_video(
             sidecar_notes(source),
         )
         (processing_dir / "edit_plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
+
+        from src.broll_resolver import resolve_broll
+        from src.motion import render_motion_cues
+
+        render_motion_cues(plan, processing_dir, job_slug)
+        resolve_broll(
+            plan,
+            processing_dir=processing_dir,
+            media_width=media.width,
+            media_height=media.height,
+            keep_broll=keep_broll,
+        )
 
         timeline = resolve_edit_plan(plan, media, pad_seconds=settings.keep_pad_seconds)
         exporter = get_exporter(settings.resolve_adapter)
@@ -308,6 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--render-master", action="store_true")
     run.add_argument("--edit-plan", type=Path, help="Fixture edit plan JSON; skips Gemini")
     run.add_argument("--transcript", type=Path, help="Fixture transcript JSON; skips Whisper")
+    run.add_argument("--keep-broll", action="store_true", help="Keep fetched b-roll bytes in broll_tmp")
 
     watch = sub.add_parser("watch", help="Watch 01_inbox for new footage or podcast audio")
     watch.add_argument("--brand", default="personal")
@@ -329,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
                 render_master_flag=args.render_master,
                 edit_plan_path=args.edit_plan,
                 transcript_path=args.transcript,
+                keep_broll=args.keep_broll,
             )
             return 0
         if args.command == "watch":

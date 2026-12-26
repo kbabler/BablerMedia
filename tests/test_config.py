@@ -10,6 +10,8 @@ def test_brand_style_hooks_default_when_omitted():
     brand = BrandProfile(name="legacy")
     assert brand.caption_preset == "clean_bottom"
     assert brand.crop_mode == "center"
+    assert brand.visualizer_mode == "showwaves"
+    assert brand.cover_style == "blur_square"
 
 
 def test_existing_brand_yaml_loads_style_hooks():

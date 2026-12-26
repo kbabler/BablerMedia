@@ -24,6 +24,7 @@ def _settings(tmp_path: Path, **overrides) -> Settings:
         "studio_secret": SECRET,
         "studio_password_hash": hash_password(PASSWORD),
         "studio_host": "127.0.0.1",
+        "studio_auth_required": True,
         "dry_run_only": True,
         "inbox_dir": tmp_path / "01_inbox",
         "processing_dir": tmp_path / "02_processing",
@@ -102,6 +103,37 @@ def _make_video(path: Path, width: int, height: int, duration: float = 1.0) -> N
             str(path),
         ]
     )
+
+
+def _loopback_csrf(client: TestClient) -> str:
+    listing = client.get("/api/jobs")
+    assert listing.status_code == 200
+    session = client.get("/api/session")
+    assert session.status_code == 200
+    return session.json()["csrf"]
+
+
+def test_loopback_jobs_without_login(tmp_path: Path):
+    settings = _settings(
+        tmp_path,
+        studio_auth_required=False,
+        studio_secret=None,
+        studio_password_hash=None,
+    )
+    _write_ready_job(settings.ready_dir, settings.db_path)
+    client = TestClient(create_app(settings))
+    listing = client.get("/api/jobs")
+    assert listing.status_code == 200
+    assert JOB in [job["job_slug"] for job in listing.json()["jobs"]]
+    csrf = _loopback_csrf(client)
+    denied = client.put(f"/api/jobs/{JOB}/social-copy", json={"text": "Nope"})
+    assert denied.status_code == 403
+    saved = client.put(
+        f"/api/jobs/{JOB}/social-copy",
+        json={"text": "Loopback copy"},
+        headers={"x-csrf-token": csrf},
+    )
+    assert saved.status_code == 200
 
 
 def test_jobs_list_and_detail(tmp_path: Path):
@@ -236,4 +268,6 @@ def test_publish_queue_approve_dry_run_and_live_block(tmp_path: Path):
     assert detail["packets"]["substack"]["draft"]
     draft = client.get(f"/api/media/{JOB}/substack/draft.md")
     assert draft.status_code == 200
-    assert "Substack" in draft.text or draft.text
+    assert draft.text
+    assert "# Social copy:" not in draft.text
+    assert draft.text.startswith("# Front Porch Hook")

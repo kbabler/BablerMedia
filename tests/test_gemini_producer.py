@@ -36,6 +36,8 @@ def test_prompt_injects_current_year_and_forbids_ungrounded_years():
     )
     assert "Current year: 2026" in prompt
     assert "Do not invent event years, election years, or campaign years." in prompt
+    assert "social_pack.newsletter" in prompt
+    assert "Pull quotes must be spoken words from the transcript." in prompt
     assert str(date.today().year)  # clock is available to the producer
 
 

@@ -7,6 +7,11 @@ caption_preset: clean_bottom
 crop_mode: center
 audiogram_background: "0x101418"
 audiogram_wave_color: null
+visualizer_mode: showwaves
+visualizer_opacity: 0.68
+visualizer_vignette: 0.0
+visualizer_grain: 0.0
+cover_style: blur_square
 caption:
   font: Arial
   size: 72

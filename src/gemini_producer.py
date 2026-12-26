@@ -10,7 +10,7 @@ from typing import Any
 
 from src.config import BrandProfile, Settings
 from src.media_probe import MediaInfo
-from src.timeline import EditPlan, SegmentValidationError, SocialPack, resolve_edit_plan
+from src.timeline import EditPlan, Newsletter, PullQuote, SegmentValidationError, SocialPack, resolve_edit_plan
 from src.transcribe import Transcript
 
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -57,6 +57,47 @@ def _strip_ungrounded_years(text: str, allowed_years: set[str]) -> str:
     return cleaned.strip(" -_,;:")
 
 
+def _normalize_quote(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().strip("\"'“”").lower()
+
+
+def sanitize_newsletter(
+    newsletter: Newsletter | None,
+    transcript: Transcript,
+    notes: str | None = None,
+) -> Newsletter | None:
+    if newsletter is None:
+        return None
+    allowed = grounded_years(transcript, notes)
+    haystack = _normalize_quote(transcript.text or "")
+    quotes: list[PullQuote] = []
+    for item in newsletter.pull_quotes:
+        quote = _strip_ungrounded_years(item.quote, allowed)
+        if not quote:
+            continue
+        if haystack and _normalize_quote(quote) not in haystack:
+            continue
+        quotes.append(
+            PullQuote(
+                quote=quote,
+                start=max(0.0, float(item.start)),
+                context=_strip_ungrounded_years(item.context, allowed),
+            )
+        )
+    cleaned = Newsletter(
+        synopsis=_strip_ungrounded_years(newsletter.synopsis, allowed),
+        takeaways=[
+            _strip_ungrounded_years(item, allowed)
+            for item in newsletter.takeaways
+            if item.strip()
+        ][:5],
+        pull_quotes=quotes[:5],
+    )
+    if not cleaned.synopsis and not cleaned.takeaways and not cleaned.pull_quotes:
+        return None
+    return cleaned
+
+
 def sanitize_social_pack(
     pack: SocialPack,
     transcript: Transcript,
@@ -72,6 +113,7 @@ def sanitize_social_pack(
             if tag and tag != "#"
         ],
         description=_strip_ungrounded_years(pack.description, allowed),
+        newsletter=sanitize_newsletter(pack.newsletter, transcript, notes),
     )
 
 
@@ -106,6 +148,11 @@ Rules:
 - Do not invent quotes that are not in the transcript.
 - The current year is {year}. Do not invent event years, election years, or campaign years.
 - Hashtags, titles, captions, and descriptions may include a year only when that year is spoken in the transcript or creator notes.
+- Fill social_pack.newsletter when the transcript supports it:
+  - synopsis: 2-3 sentence prose recap of the episode.
+  - takeaways: 3-5 concise bullets.
+  - pull_quotes: 3-5 verbatim quotes copied from the transcript, each with start in seconds and optional context.
+- Pull quotes must be spoken words from the transcript. Do not paraphrase them.
 
 Optional creator notes:
 {notes_block}

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from src.config import CaptionStyle
 from src.transcribe import Transcript, WordStamp
+
+_TOKEN_RE = re.compile(r"[^\w]+", re.UNICODE)
+_STUTTER_GAP_SECONDS = 0.6
 
 
 def remap_words(words: list[WordStamp], clip_start: float, clip_end: float) -> list[WordStamp]:
@@ -44,6 +48,55 @@ def _chunk_words(words: list[WordStamp], size: int) -> list[list[WordStamp]]:
     if size < 1:
         size = 1
     return [words[index : index + size] for index in range(0, len(words), size)]
+
+
+def _normalize_token(word: str) -> str:
+    return _TOKEN_RE.sub("", word).lower()
+
+
+def collapse_caption_words(words: list[WordStamp]) -> list[WordStamp]:
+    cleaned: list[WordStamp] = []
+    for word in words:
+        token = _normalize_token(word.word)
+        if (
+            cleaned
+            and token
+            and token == _normalize_token(cleaned[-1].word)
+            and word.start - cleaned[-1].end <= _STUTTER_GAP_SECONDS
+        ):
+            previous = cleaned[-1]
+            kept = previous.word
+            if kept.endswith(",") and not word.word.endswith(","):
+                kept = kept.rstrip(",")
+            cleaned[-1] = WordStamp(
+                word=kept,
+                start=previous.start,
+                end=word.end,
+                probability=previous.probability,
+            )
+            continue
+        cleaned.append(word)
+    return cleaned
+
+
+def _wrap_budget(style: CaptionStyle, play_res: tuple[int, int]) -> int:
+    usable = max(play_res[0] - 120, style.size)
+    return max(8, int(usable / max(style.size * 0.52, 1)))
+
+
+def _wrap_lines(words: list[WordStamp], style: CaptionStyle, play_res: tuple[int, int]) -> list[list[WordStamp]]:
+    budget = _wrap_budget(style, play_res)
+    lines: list[list[WordStamp]] = [[]]
+    length = 0
+    for word in words:
+        extra = len(word.word) if not lines[-1] or _attaches_to_previous(word.word) else len(word.word) + 1
+        if lines[-1] and length + extra > budget:
+            lines.append([word])
+            length = len(word.word)
+            continue
+        lines[-1].append(word)
+        length += extra
+    return [line for line in lines if line]
 
 
 def _attaches_to_previous(word: str) -> bool:
@@ -90,18 +143,27 @@ Style: Default,{style.font},{style.size},{style.primary_color},{style.highlight_
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events: list[str] = []
-    for line in _chunk_words(words, style.words_per_line):
-        if not line:
+    caption_words = collapse_caption_words(words)
+    for chunk in _chunk_words(caption_words, style.words_per_line):
+        if not chunk:
             continue
-        for index, current in enumerate(line):
-            parts = []
-            for inner_index, word in enumerate(line):
-                token = _escape_ass(word.word)
-                if inner_index == index:
-                    parts.append(r"{\c" + style.highlight_color + r"}" + token + r"{\c" + style.primary_color + "}")
-                else:
-                    parts.append(token)
-            text = _join_caption_parts(parts, line)
+        wrapped = _wrap_lines(chunk, style, play_res)
+        for index, current in enumerate(chunk):
+            rendered_lines: list[str] = []
+            cursor = 0
+            for line in wrapped:
+                parts = []
+                for word in line:
+                    token = _escape_ass(word.word)
+                    if cursor == index:
+                        parts.append(
+                            r"{\c" + style.highlight_color + r"}" + token + r"{\c" + style.primary_color + "}"
+                        )
+                    else:
+                        parts.append(token)
+                    cursor += 1
+                rendered_lines.append(_join_caption_parts(parts, line))
+            text = r"\N".join(rendered_lines)
             events.append(
                 f"Dialogue: 0,{_ass_time(current.start)},{_ass_time(current.end)},Default,,0,0,0,,{text}"
             )
