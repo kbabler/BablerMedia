@@ -11,6 +11,9 @@ from src.media_probe import MediaInfo
 from src.timeline import ResolvedTimeline, TimelineClip, TimelineSegment
 
 COVER_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+WAVE_OPACITY = 0.68
+VERTICAL_AUDIOGRAM_MARGIN_V = 300
+HERO_AUDIOGRAM_MARGIN_V = 80
 
 
 @dataclass(frozen=True)
@@ -34,29 +37,43 @@ class AudiogramLayout:
         return self.wave_y + self.wave_h
 
 
+def audiogram_caption_margin(brand: BrandProfile, *, vertical: bool) -> int:
+    if brand.caption_preset == "bold_center":
+        return brand.caption.margin_v
+    if vertical:
+        return max(brand.caption.margin_v, VERTICAL_AUDIOGRAM_MARGIN_V)
+    return min(brand.caption.margin_v, HERO_AUDIOGRAM_MARGIN_V)
+
+
 def layout_for(
     width: int,
     height: int,
     caption_margin_v: int,
     caption_preset: str = "clean_bottom",
 ) -> AudiogramLayout:
-    caption_top = max(0, height - caption_margin_v - 80)
+    caption_top = max(0, height - caption_margin_v - 160)
     caption_bottom = height
     if caption_preset == "bold_center":
         caption_top = height // 2 - 80
         caption_bottom = height // 2 + 80
     if height >= width:
-        cover_max = 520 if caption_preset == "bold_center" else 680
-        cover_y = 80 if caption_preset == "bold_center" else 160
-        wave_h = 240
-        wave_y = 1240
-        wave_w = 1000
+        cover_max = 640 if caption_preset == "bold_center" else 1000
+        cover_y = 64 if caption_preset == "bold_center" else 112
+        wave_h = 120
+        wave_w = 980
+        if caption_preset == "bold_center":
+            wave_y = caption_bottom + 56
+        else:
+            wave_y = caption_top - 48 - wave_h
     else:
-        cover_max = 280 if caption_preset == "bold_center" else 420
-        cover_y = 36 if caption_preset == "bold_center" else 48
-        wave_h = 180
-        wave_y = 700
-        wave_w = 1680
+        cover_max = 300 if caption_preset == "bold_center" else 600
+        cover_y = 28 if caption_preset == "bold_center" else 24
+        wave_h = 96
+        wave_w = 1560
+        if caption_preset == "bold_center":
+            wave_y = caption_bottom + 40
+        else:
+            wave_y = caption_top - 32 - wave_h
     layout = AudiogramLayout(
         width=width,
         height=height,
@@ -88,7 +105,7 @@ def find_cover_image(source: Path) -> Path | None:
 
 
 def _hero_caption_margin(brand: BrandProfile) -> int:
-    return min(brand.caption.margin_v, 96)
+    return audiogram_caption_margin(brand, vertical=False)
 
 
 def _encode_args(output_name: str) -> list[str]:
@@ -126,10 +143,17 @@ def _build_graph(
     ]
     base = "bg"
     if cover_input is not None:
+        cover_w = layout.cover_max_w
+        cover_h = layout.cover_max_h
+        parts.append(f"[{cover_input}:v]split=2[cbg][cfg]")
         parts.append(
-            f"[{cover_input}:v]scale={layout.cover_max_w}:{layout.cover_max_h}:"
-            f"force_original_aspect_ratio=decrease,setsar=1[cover]"
+            f"[cbg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=increase,"
+            f"crop={cover_w}:{cover_h},boxblur=20:2,setsar=1[coverbg]"
         )
+        parts.append(
+            f"[cfg]scale={cover_w}:{cover_h}:force_original_aspect_ratio=decrease,setsar=1[coverfg]"
+        )
+        parts.append("[coverbg][coverfg]overlay=(W-w)/2:(H-h)/2[cover]")
         parts.append(
             f"[{base}][cover]overlay=(W-w)/2:{layout.cover_y}[base]"
         )
@@ -141,7 +165,8 @@ def _build_graph(
     )
     parts.append(
         f"[awave]showwaves=s={layout.wave_w}x{layout.wave_h}:mode=cline:rate={fps}:"
-        f"colors={brand.wave_color()}:scale=sqrt:draw=full[wave]"
+        f"colors={brand.wave_color()}:scale=sqrt:draw=full,"
+        f"format=rgba,colorchannelmixer=aa={WAVE_OPACITY:.2f}[wave]"
     )
     parts.append(
         f"[{base}][wave]overlay=(W-w)/2:{layout.wave_y}[mid]"
@@ -164,7 +189,12 @@ def render_audiogram_clip(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     duration = float(clip.duration)
     workdir = output_path.parent
-    layout = layout_for(1080, 1920, brand.caption.margin_v, brand.caption_preset)
+    layout = layout_for(
+        1080,
+        1920,
+        audiogram_caption_margin(brand, vertical=True),
+        brand.caption_preset,
+    )
     ass_name = stage_filter_file(ass_path, workdir, f"{output_path.stem}.ass") if ass_path else None
 
     args: list[str] = [
@@ -175,11 +205,11 @@ def render_audiogram_clip(
         "-t",
         f"{duration:.6f}",
         "-i",
-        str(media.path),
+        str(media.path.resolve()),
     ]
     cover_input = None
     if cover_path is not None:
-        args.extend(["-loop", "1", "-i", str(cover_path)])
+        args.extend(["-loop", "1", "-i", str(cover_path.resolve())])
         cover_input = 1
 
     graph = _build_graph(
@@ -224,10 +254,10 @@ def render_audiogram_hero(
     ass_name = stage_filter_file(ass_path, workdir, f"{output_path.stem}.ass") if ass_path else None
     duration = float(sum(segment.duration for segment in segments))
 
-    args: list[str] = ["ffmpeg", "-y", "-i", str(media.path)]
+    args: list[str] = ["ffmpeg", "-y", "-i", str(media.path.resolve())]
     cover_input = None
     if cover_path is not None:
-        args.extend(["-loop", "1", "-i", str(cover_path)])
+        args.extend(["-loop", "1", "-i", str(cover_path.resolve())])
         cover_input = 1
 
     trim_parts: list[str] = []

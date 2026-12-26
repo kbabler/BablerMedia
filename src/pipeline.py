@@ -14,7 +14,12 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from src.audio_prep import prepare_broadcast_wav
-from src.audiogram import find_cover_image, render_audiogram_hero, render_audiogram_vertical_clips
+from src.audiogram import (
+    audiogram_caption_margin,
+    find_cover_image,
+    render_audiogram_hero,
+    render_audiogram_vertical_clips,
+)
 from src.caption_gen import write_clip_captions, write_hero_captions
 from src.config import BrandProfile, Settings, get_settings, load_brand
 from src.db import JobStore, hash_file, job_slug_for
@@ -169,6 +174,11 @@ def process_video(
 
         ass_paths: dict[int, Path] = {}
         play_res = (1080, 1920)
+        clip_style = brand.caption
+        if not media.has_video:
+            clip_style = brand.caption.model_copy(
+                update={"margin_v": audiogram_caption_margin(brand, vertical=True)}
+            )
         for index, clip in enumerate(timeline.vertical_clips, start=1):
             ass_path = processing_dir / f"{job_slug}_vertical_{index:02d}.ass"
             write_clip_captions(
@@ -176,7 +186,7 @@ def process_video(
                 float(clip.start),
                 float(clip.end),
                 ass_path,
-                brand.caption,
+                clip_style,
                 caption_preset=brand.caption_preset,
                 play_res=play_res,
             )
@@ -203,7 +213,9 @@ def process_video(
                 render_master(media, timeline.keep_segments, processing_dir / f"{job_slug}_MASTER.mp4")
             else:
                 console.print("[cyan]Rendering hero audiogram[/cyan]")
-                hero_style = brand.caption.model_copy(update={"margin_v": min(brand.caption.margin_v, 96)})
+                hero_style = brand.caption.model_copy(
+                    update={"margin_v": audiogram_caption_margin(brand, vertical=False)}
+                )
                 hero_ass = processing_dir / f"{job_slug}_HERO.ass"
                 write_hero_captions(
                     transcript,

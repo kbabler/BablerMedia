@@ -37,3 +37,18 @@ def test_caption_play_res_matches_vertical_and_hero_frames():
     assert "PlayResY: 1920" in vertical
     assert "PlayResX: 1920" in hero
     assert "PlayResY: 1080" in hero
+
+
+def test_caption_join_keeps_hyphen_and_percent_attached():
+    words = [
+        WordStamp("non", 0.0, 0.2),
+        WordStamp("-divisive", 0.2, 0.5),
+        WordStamp("46", 0.5, 0.7),
+        WordStamp("%", 0.7, 0.8),
+    ]
+    ass = build_ass(words, CaptionStyle(words_per_line=4))
+    visible = ass.replace(r"{\c&H0000E5FF}", "").replace(r"{\c&H00FFFFFF}", "")
+    assert "non-divisive" in visible
+    assert "non -divisive" not in visible
+    assert "46%" in visible
+    assert "46 %" not in visible

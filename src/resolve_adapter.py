@@ -7,7 +7,7 @@ from typing import Protocol
 
 from src.fcpxml_exporter import export_fcpxml
 from src.marker_edl import export_marker_edl
-from src.timeline import ResolvedTimeline
+from src.timeline import EditPlan, ResolvedTimeline
 
 
 class TimelineExporter(Protocol):
@@ -22,7 +22,13 @@ class FcpxmlExporter:
 
     def export(self, timeline: ResolvedTimeline, output_dir: Path, job_slug: str) -> dict[str, Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        fcpxml = export_fcpxml(timeline, output_dir / f"{job_slug}.fcpxml", job_slug)
+        plan_path = output_dir / "edit_plan.json"
+        plan = (
+            EditPlan.model_validate_json(plan_path.read_text(encoding="utf-8"))
+            if plan_path.exists()
+            else None
+        )
+        fcpxml = export_fcpxml(timeline, output_dir / f"{job_slug}.fcpxml", job_slug, plan=plan)
         markers = export_marker_edl(timeline, output_dir / f"{job_slug}_markers.edl", job_slug)
         return {"fcpxml": fcpxml, "markers": markers}
 

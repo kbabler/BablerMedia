@@ -46,6 +46,22 @@ def _chunk_words(words: list[WordStamp], size: int) -> list[list[WordStamp]]:
     return [words[index : index + size] for index in range(0, len(words), size)]
 
 
+def _attaches_to_previous(word: str) -> bool:
+    stripped = word.lstrip()
+    return stripped.startswith("-") or stripped.startswith("%")
+
+
+def _join_caption_parts(parts: list[str], words: list[WordStamp]) -> str:
+    if not parts:
+        return ""
+    chunks = [parts[0]]
+    for part, word in zip(parts[1:], words[1:], strict=True):
+        if not _attaches_to_previous(word.word):
+            chunks.append(" ")
+        chunks.append(part)
+    return "".join(chunks)
+
+
 def _preset_layout(caption_preset: str, style: CaptionStyle) -> tuple[int, int]:
     if caption_preset == "bold_center":
         return 5, 40
@@ -85,7 +101,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     parts.append(r"{\c" + style.highlight_color + r"}" + token + r"{\c" + style.primary_color + "}")
                 else:
                     parts.append(token)
-            text = " ".join(parts)
+            text = _join_caption_parts(parts, line)
             events.append(
                 f"Dialogue: 0,{_ass_time(current.start)},{_ass_time(current.end)},Default,,0,0,0,,{text}"
             )
