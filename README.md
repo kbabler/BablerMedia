@@ -5,16 +5,16 @@ Local-first media engine that turns inbox footage into a Resolve-importable FCPX
 ## Requirements
 
 - Python 3.12+
-- FFmpeg on `PATH` with `loudnorm`, `afftdn`, `ass`, and `lut3d`
+- FFmpeg on `PATH` with `loudnorm`, `afftdn`, `ass`, `lut3d`, and `showwaves`
 
 Check FFmpeg:
 
 ```bash
 ffmpeg -version
-ffmpeg -hide_banner -filters | findstr /I "loudnorm afftdn ass lut3d"
+ffmpeg -hide_banner -filters | findstr /I "loudnorm afftdn ass lut3d showwaves"
 ```
 
-On macOS or Linux, use `grep -E "loudnorm|afftdn|ass|lut3d"` instead of `findstr`.
+On macOS or Linux, use `grep -E "loudnorm|afftdn|ass|lut3d|showwaves"` instead of `findstr`.
 
 ## Setup
 
@@ -50,11 +50,12 @@ RESOLVE_ADAPTER=fcpxml
 
 ## Quickstart
 
-1. Drop a video into `01_inbox/`. An optional sidecar `.txt` with the same stem is passed to the producer as notes.
+1. Drop a video or podcast audio file into `01_inbox/`. Supported audio: `.mp3`, `.wav`, `.m4a`, `.aac`, `.flac`, `.ogg`. An optional sidecar `.txt` with the same stem is passed to the producer as notes. Audio-only jobs may also use a same-stem cover image (`.jpg`, `.jpeg`, `.png`, `.webp`).
 2. Run one file:
 
 ```bash
 python -m src.pipeline run 01_inbox/your_clip.mp4 --brand personal
+python -m src.pipeline run 01_inbox/episode.mp3 --brand personal --render-master
 ```
 
 3. Or watch the inbox:
@@ -67,10 +68,10 @@ Finished jobs land in `03_ready/{job_slug}/`:
 
 - `{job_slug}.fcpxml` — FCPXML 1.10 timeline of keep segments
 - `{job_slug}_markers.edl` — Resolve marker sidecar
-- `{job_slug}_vertical_XX.mp4` — captioned 9:16 clips
+- `{job_slug}_vertical_XX.mp4` — captioned 9:16 clips, or waveform audiograms for audio-only sources
 - `social_copy.md` — titles, captions, hashtags, and description
 
-Add `--render-master` to also write `{job_slug}_MASTER.mp4` from the keep segments.
+Add `--render-master` to also write `{job_slug}_MASTER.mp4` from video keep segments, or `{job_slug}_HERO.mp4` as a captioned 16:9 audiogram for podcasts. Audio-only FCPXML uses `hasVideo="0"` and `hasAudio="1"` against the original podcast file.
 
 A restart skips any source whose SHA-256 is already marked completed in `jobs.sqlite`.
 
@@ -107,4 +108,4 @@ python -m src.pipeline run path\to\clip.mp4 --brand personal --edit-plan tests\f
 pytest
 ```
 
-Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, and hash-based skip. The smoke test builds a short synthetic MP4 and runs probe, audio prep, captions, FCPXML export, and a 9:16 render from the fixture edit plan.
+Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, hash-based skip, audio-only probing, audio FCPXML flags, and caption `play_res`. The smoke tests build a short synthetic MP4 and a synthetic WAV, then run probe, audio prep, captions, FCPXML export, and 9:16 / hero renders from the fixture edit plan.

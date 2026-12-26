@@ -14,7 +14,8 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from src.audio_prep import prepare_broadcast_wav
-from src.caption_gen import write_clip_captions
+from src.audiogram import find_cover_image, render_audiogram_hero, render_audiogram_vertical_clips
+from src.caption_gen import write_clip_captions, write_hero_captions
 from src.config import BrandProfile, Settings, get_settings, load_brand
 from src.db import JobStore, hash_file, job_slug_for
 from src.ffmpeg_cmd import FFmpegError, require_ffmpeg
@@ -27,10 +28,12 @@ from src.video_renderer import render_master, render_vertical_clips
 
 console = Console()
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm"}
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
+MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 
 
-def is_video(path: Path) -> bool:
-    return path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS
+def is_media(path: Path) -> bool:
+    return path.is_file() and path.suffix.lower() in MEDIA_EXTENSIONS
 
 
 def sidecar_notes(video_path: Path) -> str | None:
@@ -79,8 +82,8 @@ def process_video(
 ) -> Path:
     require_ffmpeg()
     source = source.resolve()
-    if not is_video(source):
-        raise ValueError(f"Not a supported video file: {source}")
+    if not is_media(source):
+        raise ValueError(f"Not a supported media file: {source}")
 
     store = JobStore(settings.db_path)
     content_hash = hash_file(source)
@@ -107,6 +110,8 @@ def process_video(
                     "frame_rate": f"{media.frame_rate.numerator}/{media.frame_rate.denominator}",
                     "video_codec": media.video_codec,
                     "audio_codec": media.audio_codec,
+                    "has_video": media.has_video,
+                    "has_audio": media.has_audio,
                 },
                 indent=2,
             ),
@@ -163,6 +168,7 @@ def process_video(
         social_path.write_text(render_social_copy(timeline, job_slug), encoding="utf-8")
 
         ass_paths: dict[int, Path] = {}
+        play_res = (1080, 1920)
         for index, clip in enumerate(timeline.vertical_clips, start=1):
             ass_path = processing_dir / f"{job_slug}_vertical_{index:02d}.ass"
             write_clip_captions(
@@ -172,16 +178,49 @@ def process_video(
                 ass_path,
                 brand.caption,
                 caption_preset=brand.caption_preset,
+                play_res=play_res,
             )
             ass_paths[index] = ass_path
 
+        cover_path = find_cover_image(source) if not media.has_video else None
         if timeline.vertical_clips:
             console.print("[cyan]Rendering 9:16 clips[/cyan]")
-            render_vertical_clips(timeline, processing_dir, brand, ass_paths, job_slug)
+            if media.has_video:
+                render_vertical_clips(timeline, processing_dir, brand, ass_paths, job_slug)
+            else:
+                render_audiogram_vertical_clips(
+                    timeline,
+                    processing_dir,
+                    brand,
+                    ass_paths,
+                    job_slug,
+                    cover_path,
+                )
 
         if render_master_flag:
-            console.print("[cyan]Rendering master[/cyan]")
-            render_master(media, timeline.keep_segments, processing_dir / f"{job_slug}_MASTER.mp4")
+            if media.has_video:
+                console.print("[cyan]Rendering master[/cyan]")
+                render_master(media, timeline.keep_segments, processing_dir / f"{job_slug}_MASTER.mp4")
+            else:
+                console.print("[cyan]Rendering hero audiogram[/cyan]")
+                hero_style = brand.caption.model_copy(update={"margin_v": min(brand.caption.margin_v, 96)})
+                hero_ass = processing_dir / f"{job_slug}_HERO.ass"
+                write_hero_captions(
+                    transcript,
+                    [(float(segment.start), float(segment.end)) for segment in timeline.keep_segments],
+                    hero_ass,
+                    hero_style,
+                    caption_preset=brand.caption_preset,
+                    play_res=(1920, 1080),
+                )
+                render_audiogram_hero(
+                    media,
+                    timeline.keep_segments,
+                    processing_dir / f"{job_slug}_HERO.mp4",
+                    brand,
+                    hero_ass,
+                    cover_path,
+                )
 
         ready_dir = settings.ready_dir / job_slug
         _copy_ready(processing_dir, ready_dir)
@@ -207,7 +246,7 @@ class InboxHandler(FileSystemEventHandler):
         self._maybe_process(Path(str(event.src_path)))
 
     def _maybe_process(self, path: Path) -> None:
-        if path.is_dir() or not is_video(path):
+        if path.is_dir() or not is_media(path):
             return
         key = str(path.resolve()) if path.exists() else str(path)
         if key in self._seen:
@@ -236,7 +275,7 @@ def watch_inbox(brand: BrandProfile, settings: Settings, render_master_flag: boo
     console.print(f"[green]Watching[/green] {settings.inbox_dir} as brand '{brand.name}'")
     try:
         for existing in sorted(settings.inbox_dir.iterdir()):
-            if is_video(existing):
+            if is_media(existing):
                 handler._maybe_process(existing)
         while True:
             time.sleep(0.5)
@@ -251,14 +290,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m src.pipeline", description="BablerMedia engine")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    run = sub.add_parser("run", help="Process one video")
+    run = sub.add_parser("run", help="Process one video or audio file")
     run.add_argument("path", type=Path)
     run.add_argument("--brand", default="personal")
     run.add_argument("--render-master", action="store_true")
     run.add_argument("--edit-plan", type=Path, help="Fixture edit plan JSON; skips Gemini")
     run.add_argument("--transcript", type=Path, help="Fixture transcript JSON; skips Whisper")
 
-    watch = sub.add_parser("watch", help="Watch 01_inbox for new footage")
+    watch = sub.add_parser("watch", help="Watch 01_inbox for new footage or podcast audio")
     watch.add_argument("--brand", default="personal")
     watch.add_argument("--render-master", action="store_true")
     return parser

@@ -39,7 +39,14 @@ class BrandProfile(BaseModel):
     caption: CaptionStyle = Field(default_factory=CaptionStyle)
     caption_preset: CaptionPreset = "clean_bottom"
     crop_mode: CropMode = "center"
+    audiogram_background: str = "0x101418"
+    audiogram_wave_color: str | None = None
     prompt_rules: list[str] = Field(default_factory=list)
+
+    def wave_color(self) -> str:
+        if self.audiogram_wave_color:
+            return self.audiogram_wave_color
+        return ass_color_to_ffmpeg(self.caption.highlight_color)
 
     def resolved_lut(self, repo_root: Path = REPO_ROOT) -> Path | None:
         if not self.lut_path:
@@ -73,6 +80,13 @@ class Settings(BaseSettings):
     dead_air_seconds: float = 0.45
     watch_stable_seconds: float = 1.5
     gemini_retries: int = 4
+
+
+def ass_color_to_ffmpeg(value: str) -> str:
+    hexpart = value.replace("&H", "").replace("&", "").strip()
+    hexpart = hexpart[-6:].rjust(6, "0")
+    blue, green, red = hexpart[0:2], hexpart[2:4], hexpart[4:6]
+    return f"0x{red}{green}{blue}"
 
 
 def get_settings() -> Settings:

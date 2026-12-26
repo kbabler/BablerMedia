@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.config import BrandProfile
-from src.ffmpeg_cmd import escape_filter_path, run_cmd
+from src.ffmpeg_cmd import run_cmd, stage_filter_file
 from src.media_probe import MediaInfo
 from src.timeline import ResolvedTimeline, TimelineClip, TimelineSegment
 
@@ -34,13 +34,17 @@ def vertical_crop_filter(media: MediaInfo, crop_mode: str = "center") -> str:
     return f"crop={crop_w}:{crop_h}:{x}:{y},scale=1080:1920"
 
 
-def _video_filters(media: MediaInfo, brand: BrandProfile, ass_path: Path | None) -> str:
+def _video_filters(
+    media: MediaInfo,
+    brand: BrandProfile,
+    ass_name: str | None,
+    lut_name: str | None,
+) -> str:
     filters = [vertical_crop_filter(media, brand.crop_mode)]
-    lut = brand.resolved_lut()
-    if lut is not None:
-        filters.append(f"lut3d=file='{escape_filter_path(lut)}'")
-    if ass_path is not None:
-        filters.append(f"ass='{escape_filter_path(ass_path)}'")
+    if lut_name is not None:
+        filters.append(f"lut3d=file={lut_name}")
+    if ass_name is not None:
+        filters.append(f"ass={ass_name}")
     filters.append("format=yuv420p")
     return ",".join(filters)
 
@@ -53,6 +57,10 @@ def render_vertical_clip(
     ass_path: Path | None = None,
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    workdir = output_path.parent
+    ass_name = stage_filter_file(ass_path, workdir, f"{output_path.stem}.ass") if ass_path else None
+    lut = brand.resolved_lut()
+    lut_name = stage_filter_file(lut, workdir, f"{output_path.stem}.cube") if lut else None
     run_cmd(
         [
             "ffmpeg",
@@ -64,7 +72,7 @@ def render_vertical_clip(
             "-i",
             str(media.path),
             "-vf",
-            _video_filters(media, brand, ass_path),
+            _video_filters(media, brand, ass_name, lut_name),
             "-c:v",
             "libx264",
             "-preset",
@@ -79,8 +87,9 @@ def render_vertical_clip(
             "+faststart",
             "-pix_fmt",
             "yuv420p",
-            str(output_path),
-        ]
+            output_path.name,
+        ],
+        cwd=workdir,
     )
     return output_path
 
