@@ -73,7 +73,20 @@ Finished jobs land in `03_ready/{job_slug}/`:
 
 Add `--render-master` to also write `{job_slug}_MASTER.mp4` from video keep segments, or `{job_slug}_HERO.mp4` as a captioned 16:9 audiogram for podcasts. Audio-only FCPXML uses `hasVideo="0"` and `hasAudio="1"` against the original podcast file.
 
-A restart skips any source whose SHA-256 is already marked completed in `jobs.sqlite`.
+A restart skips any source whose SHA-256 is already marked completed in `jobs.sqlite`. Ingest never queues or publishes.
+
+## Publish
+
+Distribution is approval-first. Stage packets from a finished job, approve platforms, then dry-run:
+
+```bash
+python -m src.publish queue frontporch_123a555e
+python -m src.publish approve frontporch_123a555e --platforms youtube,linkedin
+python -m src.publish run --dry-run
+python -m src.publish status
+```
+
+Packets land in `04_publish/{job_slug}/{platform}/` with media references, titles, captions, hashtags, and the source job hash. Tokens stay in `.env`; they are never written to SQLite or packet manifests. `run` defaults to dry-run and writes deterministic receipts. Live platform uploads stay gated.
 
 ## Resolve import
 
@@ -108,4 +121,4 @@ python -m src.pipeline run path\to\clip.mp4 --brand personal --edit-plan tests\f
 pytest
 ```
 
-Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, hash-based skip, audio-only probing, audio FCPXML flags, and caption `play_res`. The smoke tests build a short synthetic MP4 and a synthetic WAV, then run probe, audio prep, captions, FCPXML export, and 9:16 / hero renders from the fixture edit plan.
+Unit tests cover rational frame math, FCPXML URL encoding, caption timestamp remap, hash-based skip, audio-only probing, audio FCPXML flags, caption `play_res`, publish state transitions, and per-platform packet constraints. The smoke tests build a short synthetic MP4 and a synthetic WAV, then run probe, audio prep, captions, FCPXML export, and 9:16 / hero renders from the fixture edit plan. Publish dry-run tests use local ready outputs and do not call external networks.

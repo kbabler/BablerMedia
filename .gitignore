@@ -30,6 +30,9 @@ models/
 03_ready/**
 !03_ready/.gitkeep
 
+04_publish/**
+!04_publish/.gitkeep
+
 # OS
 .DS_Store
 Thumbs.db
