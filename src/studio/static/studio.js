@@ -5,6 +5,8 @@ const state = {
   detail: null,
   platforms: [],
   tab: "media",
+  sort: localStorage.getItem("studio-job-sort") || "date-desc",
+  renaming: false,
 };
 
 async function api(path, options = {}) {
@@ -67,21 +69,65 @@ function setTab(name) {
   });
 }
 
+function formatOriginDate(value) {
+  if (!value) return "date unknown";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function jobLabel(job) {
+  return job.display_name || job.job_slug;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function sortedJobs() {
+  const jobs = [...state.jobs];
+  const [key, direction] = state.sort.split("-");
+  const factor = direction === "desc" ? -1 : 1;
+  jobs.sort((left, right) => {
+    const pick = (job) => {
+      if (key === "name") return jobLabel(job).toLowerCase();
+      if (key === "brand") return (job.brand || "").toLowerCase();
+      if (key === "kind") return job.media_kind || "";
+      if (key === "status") return job.status || "";
+      return job.origin_date || "";
+    };
+    const a = pick(left);
+    const b = pick(right);
+    if (a < b) return -1 * factor;
+    if (a > b) return 1 * factor;
+    return left.job_slug.localeCompare(right.job_slug);
+  });
+  return jobs;
+}
+
 function renderJobs() {
   const list = document.getElementById("job-list");
   document.getElementById("job-count").textContent = String(state.jobs.length);
+  const sort = document.getElementById("job-sort");
+  if (sort && sort.value !== state.sort) sort.value = state.sort;
   list.innerHTML = "";
   if (!state.jobs.length) {
     list.innerHTML = `<p class="muted">No ready jobs yet.</p>`;
     return;
   }
-  for (const job of state.jobs) {
+  for (const job of sortedJobs()) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `job-card${state.selected === job.job_slug ? " active" : ""}`;
-    button.innerHTML = `<strong title="${job.job_slug}">${job.job_slug}</strong>
-      <span class="job-meta"><span class="pill ${statusClass(job.status)}">${displayStatus(job.status)}</span>
-      <span class="brand-tag">${job.brand || "ready"}</span></span>`;
+    const name = jobLabel(job);
+    button.innerHTML = `<strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>
+      <span class="job-facts tabular">${escapeHtml(formatOriginDate(job.origin_date))} · ${escapeHtml(job.media_kind || "media")} · ${escapeHtml(job.brand || "unassigned")}</span>
+      <span class="job-meta"><span class="pill ${statusClass(job.status)}">${escapeHtml(displayStatus(job.status))}</span>
+      <span class="brand-tag">${escapeHtml(job.job_slug)}</span></span>`;
     button.addEventListener("click", () => selectJob(job.job_slug));
     list.appendChild(button);
   }
@@ -155,8 +201,11 @@ async function selectJob(slug) {
   state.detail = detail;
   document.getElementById("empty-detail").classList.add("hidden");
   document.getElementById("job-stage").classList.remove("hidden");
-  document.getElementById("job-title").textContent = detail.job_slug;
-  document.getElementById("job-brand").textContent = detail.brand || "ready folder";
+  if (!state.renaming) {
+    document.getElementById("job-title").value = detail.display_name || detail.job_slug;
+  }
+  document.getElementById("job-brand").textContent = detail.brand || "unassigned";
+  document.getElementById("job-origin").textContent = `${formatOriginDate(detail.origin_date)} · ${detail.media_kind || "media"} · ${detail.job_slug}`;
   const status = document.getElementById("job-status");
   status.textContent = displayStatus(detail.status);
   status.className = `pill ${statusClass(detail.status)}`;
@@ -171,6 +220,7 @@ async function selectJob(slug) {
 }
 
 async function refreshJobs() {
+  if (state.renaming) return;
   const payload = await api("/api/jobs");
   state.jobs = payload.jobs || [];
   renderJobs();
@@ -203,8 +253,43 @@ async function boot() {
   const names = brands.brands || [];
   select.innerHTML = names.map((name) => `<option value="${name}">${name}</option>`).join("");
   if (names.includes("personal")) select.value = "personal";
+  const sort = document.getElementById("job-sort");
+  sort.value = state.sort;
+  sort.addEventListener("change", () => {
+    state.sort = sort.value;
+    localStorage.setItem("studio-job-sort", state.sort);
+    renderJobs();
+  });
   await refreshJobs();
   setInterval(refreshJobs, 4000);
+}
+
+async function saveJobName() {
+  if (!state.selected) return;
+  const input = document.getElementById("job-title");
+  const next = input.value.trim();
+  const current = state.detail?.display_name || state.selected;
+  state.renaming = false;
+  if (!next || next === current) {
+    input.value = current;
+    return;
+  }
+  try {
+    const payload = await api(`/api/jobs/${encodeURIComponent(state.selected)}/name`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_name: next }),
+    });
+    input.value = payload.display_name;
+    if (state.detail) state.detail.display_name = payload.display_name;
+    const listed = state.jobs.find((job) => job.job_slug === state.selected);
+    if (listed) listed.display_name = payload.display_name;
+    renderJobs();
+    showToast("Renamed");
+  } catch (error) {
+    input.value = current;
+    showToast(error.message);
+  }
 }
 
 document.getElementById("open-ingest").addEventListener("click", () => setDrawer(true));
@@ -244,6 +329,24 @@ document.getElementById("ingest-form").addEventListener("submit", async (event) 
   } catch (error) {
     setStatus("ingest-status", error.message);
   }
+});
+
+document.getElementById("job-title").addEventListener("focus", () => {
+  state.renaming = true;
+});
+document.getElementById("job-title").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    saveJobName();
+  }
+  if (event.key === "Escape") {
+    event.currentTarget.value = state.detail?.display_name || state.selected || "";
+    state.renaming = false;
+    event.currentTarget.blur();
+  }
+});
+document.getElementById("job-title").addEventListener("blur", () => {
+  saveJobName();
 });
 
 document.getElementById("save-copy").addEventListener("click", async () => {

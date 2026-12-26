@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BablerMedia Studio</title>
-  <link rel="preload" href="/static/fonts/Oswald-Variable.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/static/fonts/Jersey25-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/static/studio.css">
 </head>
 <body>
@@ -23,6 +23,18 @@
         <h2>Jobs</h2>
         <span id="job-count" class="muted tabular">0</span>
       </div>
+      <label class="sort-row">
+        Sort
+        <select id="job-sort">
+          <option value="date-desc">Newest</option>
+          <option value="date-asc">Oldest</option>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+          <option value="brand-asc">Brand</option>
+          <option value="kind-asc">Audio / video</option>
+          <option value="status-asc">Status</option>
+        </select>
+      </label>
       <div id="job-list" class="job-list"></div>
     </aside>
 
@@ -33,9 +45,10 @@
 
       <section id="job-stage" class="hidden">
         <header class="stage-head">
-          <div>
+          <div class="stage-identity">
             <p id="job-brand" class="eyebrow"></p>
-            <h2 id="job-title" class="tabular"></h2>
+            <input id="job-title" class="job-name-input" maxlength="80" aria-label="Job name">
+            <p id="job-origin" class="muted tabular"></p>
           </div>
           <span id="job-status" class="pill slate"></span>
         </header>

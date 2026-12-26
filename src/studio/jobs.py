@@ -3,12 +3,48 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from src.config import Settings
 from src.db import JobRecord, JobStore
 from src.publish_queue import PublishStore
+
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm"}
+
+
+def default_display_name(slug: str, source_path: str | None) -> str:
+    if source_path:
+        stem = Path(source_path).stem.strip()
+        if stem:
+            return stem
+    if "_" in slug:
+        return slug.rsplit("_", 1)[0]
+    return slug
+
+
+def media_kind_for(source_path: str | None, artifacts: dict[str, Any]) -> str:
+    suffix = Path(source_path).suffix.lower() if source_path else ""
+    if suffix in AUDIO_EXTENSIONS:
+        return "audio"
+    if suffix in VIDEO_EXTENSIONS:
+        return "video"
+    if artifacts.get("master"):
+        return "video"
+    if artifacts.get("hero"):
+        return "audio"
+    return "unknown"
+
+
+def origin_date_for(record: JobRecord | None, folder: Path) -> str | None:
+    if record and record.created_at:
+        return record.created_at
+    if folder.is_dir():
+        stamp = datetime.fromtimestamp(folder.stat().st_mtime, tz=timezone.utc)
+        return stamp.isoformat()
+    return None
 
 
 def _artifact_map(folder: Path, slug: str) -> dict[str, Any]:
@@ -45,11 +81,17 @@ def job_summary(record: JobRecord | None, slug: str, settings: Settings) -> dict
         "transcript": False,
     }
     publish_rows = PublishStore(settings.db_path).list_jobs(slug)
+    store = JobStore(settings.db_path)
+    display_name = store.get_display_name(slug) or (record.display_name if record else None)
+    source_path = record.source_path if record else None
     return {
         "job_slug": slug,
+        "display_name": display_name or default_display_name(slug, source_path),
         "status": record.status if record else ("ready" if folder.is_dir() else "unknown"),
         "brand": record.brand if record else None,
-        "source_path": record.source_path if record else None,
+        "source_path": source_path,
+        "media_kind": media_kind_for(source_path, artifacts),
+        "origin_date": origin_date_for(record, folder),
         "content_hash": record.content_hash if record else None,
         "error": record.error if record else None,
         "updated_at": record.updated_at if record else None,
