@@ -85,6 +85,7 @@ def process_video(
     transcript_path: Path | None = None,
     skip_transcribe: bool = False,
     keep_broll: bool = False,
+    show_manifest_path: Path | None = None,
 ) -> Path:
     require_ffmpeg()
     source = source.resolve()
@@ -249,6 +250,37 @@ def process_video(
                     cover_path,
                 )
 
+        from src.show_compiler import compile_show
+        from src.show_manifest import active_show_manifest
+        from src.show_sidecars import append_show_fcpxml, append_show_markers_edl
+
+        show_manifest = active_show_manifest(
+            source,
+            processing_dir,
+            job_slug,
+            explicit=show_manifest_path,
+        )
+        if show_manifest is not None:
+            console.print("[cyan]Compiling SHOW[/cyan]")
+            show_path = compile_show(
+                show_manifest,
+                processing_dir=processing_dir,
+                job_slug=job_slug,
+                brand=brand,
+                source=source,
+                fallback_image=cover_path,
+            )
+            append_show_markers_edl(
+                timeline,
+                processing_dir / f"{job_slug}_markers.edl",
+                show_manifest,
+            )
+            append_show_fcpxml(
+                processing_dir / f"{job_slug}.fcpxml",
+                show_path,
+                show_manifest,
+            )
+
         ready_dir = settings.ready_dir / job_slug
         _copy_ready(processing_dir, ready_dir)
         store.mark_completed(content_hash)
@@ -324,6 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--edit-plan", type=Path, help="Fixture edit plan JSON; skips Gemini")
     run.add_argument("--transcript", type=Path, help="Fixture transcript JSON; skips Whisper")
     run.add_argument("--keep-broll", action="store_true", help="Keep fetched b-roll bytes in broll_tmp")
+    run.add_argument("--show-manifest", type=Path, help="Compiled-show manifest JSON")
 
     watch = sub.add_parser("watch", help="Watch 01_inbox for new footage or podcast audio")
     watch.add_argument("--brand", default="personal")
@@ -346,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
                 edit_plan_path=args.edit_plan,
                 transcript_path=args.transcript,
                 keep_broll=args.keep_broll,
+                show_manifest_path=args.show_manifest,
             )
             return 0
         if args.command == "watch":

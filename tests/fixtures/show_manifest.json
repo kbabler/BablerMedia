@@ -1,0 +1,43 @@
+{
+  "job_slug": "demo_show",
+  "aspect": "16:9",
+  "fps": 30,
+  "audio_master": "broadcast.wav",
+  "segments": [
+    {
+      "id": "open",
+      "kind": "title_card",
+      "duration_sec": 0.6,
+      "title": "Front Porch",
+      "kicker": "Episode"
+    },
+    {
+      "id": "host",
+      "kind": "talking_head",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "avatar_id": "ink_editorial",
+      "speaker_id": "SPEAKER_00"
+    },
+    {
+      "id": "stat",
+      "kind": "data_slide",
+      "duration_sec": 0.6,
+      "data_props": {"label": "Listens", "value": "128"}
+    },
+    {
+      "id": "sponsor",
+      "kind": "ad_read",
+      "duration_sec": 0.6,
+      "sponsor": "Local Co",
+      "disclosure": "Paid partnership",
+      "avatar_id": "flat_vector"
+    },
+    {
+      "id": "end",
+      "kind": "credits",
+      "duration_sec": 0.6,
+      "title": "Thanks for listening"
+    }
+  ]
+}

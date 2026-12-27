@@ -212,6 +212,18 @@ async function selectJob(slug) {
   document.getElementById("fcpxml-path").value = detail.artifacts.fcpxml || "";
   document.getElementById("edl-path").value = detail.artifacts.markers_edl || "";
   document.getElementById("social-copy").value = detail.social_copy_text || "";
+  const mediaTab = document.getElementById("tab-media");
+  const showBlock = document.getElementById("show-block");
+  const showName = detail.artifacts.show;
+  if (showName) {
+    mediaTab.classList.add("has-show");
+    showBlock.classList.remove("hidden");
+    setPlayer(document.getElementById("show-player"), slug, showName);
+  } else {
+    mediaTab.classList.remove("has-show");
+    showBlock.classList.add("hidden");
+    setPlayer(document.getElementById("show-player"), slug, null);
+  }
   setPlayer(document.getElementById("hero-player"), slug, detail.artifacts.hero);
   renderVerticals(detail);
   renderPlatforms(detail);

@@ -191,6 +191,13 @@ h3 { font-size: 1.2rem; }
   align-items: stretch;
 }
 .player-label, figcaption { color: var(--muted); font-size: 1rem; margin-bottom: 0.35rem; }
+#tab-media.has-show .hero-frame,
+#tab-media.has-show .vertical-card video {
+  height: min(
+    calc(100cqh - var(--label-h)),
+    calc((100cqw - 2 * var(--media-gap) - 2 * var(--vert-gap)) / (16 / 9 + 16 / 9 + 27 / 16))
+  );
+}
 .hero-frame {
   height: min(
     calc(100cqh - var(--label-h)),
@@ -383,7 +390,7 @@ button.ghost, .button.ghost {
   .shell { height: auto; min-height: calc(100vh - 52px); }
   .stage, #job-stage, #tab-media.tab-panel { overflow: visible; height: auto; }
   #tab-media.tab-panel { display: grid; justify-content: stretch; align-items: stretch; }
-  .hero-frame { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .hero-frame, #show-player { width: 100%; height: auto; aspect-ratio: 16 / 9; }
   .vertical-strip { display: grid; grid-template-columns: 1fr; }
   .vertical-card video { width: min(100%, 280px); height: auto; aspect-ratio: 9 / 16; margin: 0 auto; }
   .rail { border-right: 0; border-bottom: 1px solid var(--line); }

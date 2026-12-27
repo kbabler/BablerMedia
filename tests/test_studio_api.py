@@ -149,6 +149,7 @@ def test_jobs_list_and_detail(tmp_path: Path):
     assert detail.status_code == 200
     payload = detail.json()
     assert payload["artifacts"]["hero"] == f"{JOB}_HERO.mp4"
+    assert payload["artifacts"]["show"] is None
     assert payload["artifacts"]["fcpxml"].endswith(f"{JOB}.fcpxml")
     assert "Original notes" in payload["social_copy_text"]
     listed = next(job for job in listing.json()["jobs"] if job["job_slug"] == JOB)
@@ -156,6 +157,20 @@ def test_jobs_list_and_detail(tmp_path: Path):
     assert listed["brand"] == "personal"
     assert listed["media_kind"] == "video"
     assert listed["origin_date"]
+
+
+def test_job_detail_exposes_show_when_present(tmp_path: Path):
+    settings = _settings(tmp_path)
+    folder = _write_ready_job(settings.ready_dir, settings.db_path)
+    (folder / f"{JOB}_SHOW.mp4").write_bytes(b"show-bytes")
+    client = TestClient(create_app(settings))
+    _login(client)
+    payload = client.get(f"/api/jobs/{JOB}").json()
+    assert payload["artifacts"]["show"] == f"{JOB}_SHOW.mp4"
+    assert payload["artifacts"]["hero"] == f"{JOB}_HERO.mp4"
+    index = client.get("/")
+    assert index.status_code == 200
+    assert 'id="show-player"' in index.text
 
 
 def test_job_display_name_can_be_edited(tmp_path: Path):

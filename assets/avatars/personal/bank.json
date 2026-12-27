@@ -1,0 +1,10 @@
+{
+  "brand": "personal",
+  "default_preset": "ink_editorial",
+  "presets": {
+    "ink_editorial": "ink_editorial.png",
+    "graphic_novel": "graphic_novel.png",
+    "flat_vector": "flat_vector.png",
+    "clay_studio": "clay_studio.png"
+  }
+}

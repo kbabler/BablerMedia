@@ -50,6 +50,7 @@ def origin_date_for(record: JobRecord | None, folder: Path) -> str | None:
 def _artifact_map(folder: Path, slug: str) -> dict[str, Any]:
     verticals = sorted(path.name for path in folder.glob(f"{slug}_vertical_*.mp4"))
     hero = folder / f"{slug}_HERO.mp4"
+    show = folder / f"{slug}_SHOW.mp4"
     master = folder / f"{slug}_MASTER.mp4"
     fcpxml = folder / f"{slug}.fcpxml"
     markers = folder / f"{slug}_markers.edl"
@@ -58,6 +59,7 @@ def _artifact_map(folder: Path, slug: str) -> dict[str, Any]:
         "ready_dir": str(folder),
         "verticals": verticals,
         "hero": hero.name if hero.exists() else None,
+        "show": show.name if show.exists() else None,
         "master": master.name if master.exists() else None,
         "fcpxml": str(fcpxml) if fcpxml.exists() else None,
         "markers_edl": str(markers) if markers.exists() else None,
@@ -73,6 +75,7 @@ def job_summary(record: JobRecord | None, slug: str, settings: Settings) -> dict
         "ready_dir": str(folder),
         "verticals": [],
         "hero": None,
+        "show": None,
         "master": None,
         "fcpxml": None,
         "markers_edl": None,

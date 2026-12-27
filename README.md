@@ -69,9 +69,12 @@ Finished jobs land in `03_ready/{job_slug}/`:
 - `{job_slug}.fcpxml` — FCPXML 1.10 timeline of keep segments
 - `{job_slug}_markers.edl` — Resolve marker sidecar
 - `{job_slug}_vertical_XX.mp4` — captioned 9:16 clips, or waveform audiograms for audio-only sources
+- `{job_slug}_SHOW.mp4` — optional compiled episode when a `show_manifest.json` is present
 - `social_copy.md` — titles, captions, hashtags, and description
 
 Add `--render-master` to also write `{job_slug}_MASTER.mp4` from video keep segments, or `{job_slug}_HERO.mp4` as a captioned 16:9 audiogram for podcasts. Audio-only FCPXML uses `hasVideo="0"` and `hasAudio="1"` against the original podcast file.
+
+Optional compiled show: place `{stem}.show.json` next to the inbox file, or pass `--show-manifest path\to\show_manifest.json`. Jobs without an active manifest keep the current HERO and social package. When a manifest has enabled segments, the pipeline writes `{job_slug}_SHOW.mp4` from cached title, talking-head, data, ad, and credits segments. Character stills live in `assets/avatars/{brand}/` and are never regenerated per job.
 
 A restart skips any source whose SHA-256 is already marked completed in `jobs.sqlite`. Ingest never queues or publishes.
 
