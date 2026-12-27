@@ -12,6 +12,7 @@ from src.ffmpeg_cmd import escape_filter_path, ffprobe_json, run_cmd
 from src.motion import _tool_available
 from src.show_manifest import ShowManifest, ShowSegment, write_show_manifest
 from src.show_sidecars import segment_duration
+from src.typography import brand_typography, ffmpeg_color, font_file, merge_typography
 
 CACHE_DIR = REPO_ROOT / ".cache" / "show"
 SHOW_WIDTH = 1920
@@ -29,25 +30,27 @@ def _escape_drawtext(text: str) -> str:
     )
 
 
-def _fontfile() -> str:
-    candidates = [
-        Path(r"C:\Windows\Fonts\arial.ttf"),
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return escape_filter_path(candidate)
+def _fontfile(name: str = "Arial") -> str:
+    path = font_file(name)
+    if path and path.is_file():
+        return escape_filter_path(path)
     return ""
 
 
-def _drawtext(text: str, *, size: int, y: str, color: str = "white") -> str:
-    font = _fontfile()
+def _drawtext(text: str, *, size: int, y: str, color: str = "white", font_name: str = "Arial") -> str:
+    font = _fontfile(font_name)
     font_arg = f":fontfile='{font}'" if font else ""
     return (
         f"drawtext=text='{_escape_drawtext(text[:80])}'{font_arg}:fontcolor={color}:"
         f"fontsize={size}:x=(w-text_w)/2:y={y}"
     )
+
+
+def _resolved_typography(brand: BrandProfile, manifest: ShowManifest) -> dict:
+    override = getattr(manifest, "typography_override", None)
+    if override is None and hasattr(manifest, "model_extra"):
+        override = (manifest.model_extra or {}).get("typography_override")
+    return merge_typography(brand_typography(brand), override if isinstance(override, dict) else None)
 
 
 def _segment_hash(
@@ -57,6 +60,7 @@ def _segment_hash(
     avatar_path: Path | None,
     audio_master: Path | None,
     fps: int,
+    typography: dict | None = None,
 ) -> str:
     payload = {
         "segment": segment.model_dump(),
@@ -66,6 +70,7 @@ def _segment_hash(
         "audio": str(audio_master) if audio_master else None,
         "fps": fps,
         "size": [SHOW_WIDTH, SHOW_HEIGHT],
+        "typography": typography or {},
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -110,10 +115,14 @@ def render_card_segment(
     *,
     duration: float,
     background: str,
-    lines: list[tuple[str, int, str]],
+    lines: list[tuple[str, int, str, str, str]],
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    filters = [_drawtext(text, size=size, y=y) for text, size, y in lines if text]
+    filters = [
+        _drawtext(text, size=size, y=y, color=color, font_name=font_name)
+        for text, size, y, color, font_name in lines
+        if text
+    ]
     vf = ",".join(filters) if filters else "null"
     run_cmd(
         [
@@ -198,6 +207,9 @@ def render_ad_read(
     avatar_path: Path | None,
     audio_master: Path | None,
     background: str,
+    text_color: str = "white",
+    accent_color: str = "0xD6A15C",
+    font_name: str = "Arial",
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     sponsor = segment.sponsor or segment.title or "Sponsor"
@@ -210,8 +222,8 @@ def render_ad_read(
             f"[0:v]scale=720:720:force_original_aspect_ratio=increase,crop=720:720[avatar];"
             f"color=c={background}:s={SHOW_WIDTH}x{SHOW_HEIGHT}:d={duration:.3f}:r=30[bg];"
             f"[bg][avatar]overlay=80:(H-h)/2,"
-            f"{_drawtext(sponsor, size=56, y='180')},"
-            f"{_drawtext(disclosure, size=32, y='860', color='0xD6A15C')}[v]"
+            f"{_drawtext(sponsor, size=56, y='180', color=text_color, font_name=font_name)},"
+            f"{_drawtext(disclosure, size=32, y='860', color=accent_color, font_name=font_name)}[v]"
         )
     else:
         args.extend(
@@ -223,8 +235,8 @@ def render_ad_read(
             ]
         )
         video = (
-            f"[0:v]{_drawtext(sponsor, size=56, y='420')},"
-            f"{_drawtext(disclosure, size=32, y='520', color='0xD6A15C')}[v]"
+            f"[0:v]{_drawtext(sponsor, size=56, y='420', color=text_color, font_name=font_name)},"
+            f"{_drawtext(disclosure, size=32, y='520', color=accent_color, font_name=font_name)}[v]"
         )
     if audio_master and audio_master.is_file() and segment.start_sec is not None:
         args.extend(["-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(audio_master)])
@@ -249,23 +261,29 @@ def render_ad_read(
     return output_path
 
 
-def _card_lines(segment: ShowSegment) -> list[tuple[str, int, str]]:
+def _card_lines(
+    segment: ShowSegment,
+    *,
+    text_color: str = "white",
+    accent_color: str = "0xD6A15C",
+    font_name: str = "Arial",
+) -> list[tuple[str, int, str, str, str]]:
     if segment.kind == "title_card":
         return [
-            (segment.kicker or "BablerMedia", 32, "360"),
-            (segment.title or "Untitled episode", 64, "460"),
+            (segment.kicker or "BablerMedia", 32, "360", accent_color, font_name),
+            (segment.title or "Untitled episode", 64, "460", text_color, font_name),
         ]
     if segment.kind == "credits":
         return [
-            (segment.title or "Credits", 56, "420"),
-            (segment.kicker or "BablerMedia", 32, "520"),
+            (segment.title or "Credits", 56, "420", text_color, font_name),
+            (segment.kicker or "BablerMedia", 32, "520", accent_color, font_name),
         ]
     props = segment.data_props or {}
     label = str(props.get("label") or segment.title or "Stat")
     value = str(props.get("value") or props.get("stat") or "")
     return [
-        (label, 36, "400"),
-        (value or "—", 72, "480"),
+        (label, 36, "400", accent_color, font_name),
+        (value or "—", 72, "480", text_color, font_name),
     ]
 
 
@@ -311,6 +329,12 @@ def render_segment(
         renderer = "stat_card"
         record["renderer"] = renderer
 
+    typography = _resolved_typography(brand, manifest)
+    cards = typography.get("cards") or {}
+    background = ffmpeg_color(cards.get("bg_color") or brand.audiogram_background)
+    text_color = ffmpeg_color(cards.get("text_color") or "#FFFFFF")
+    accent_color = ffmpeg_color(cards.get("accent_color") or "#D6A15C")
+    font_name = str(cards.get("title_font") or "Arial")
     if segment.kind == "talking_head":
         if manifest.enable_viseme:
             record["note"] = (
@@ -323,7 +347,7 @@ def render_segment(
             duration=duration,
             avatar_path=avatar.path,
             audio_master=audio_master,
-            background=brand.audiogram_background,
+            background=background,
             fps=manifest.fps,
         )
     elif segment.kind == "ad_read":
@@ -333,15 +357,18 @@ def render_segment(
             duration=duration,
             avatar_path=avatar.path,
             audio_master=audio_master,
-            background=brand.audiogram_background,
+            background=background,
+            text_color=text_color,
+            accent_color=accent_color,
+            font_name=font_name,
         )
     else:
         render_card_segment(
             segment,
             output_path,
             duration=duration,
-            background=brand.audiogram_background,
-            lines=_card_lines(segment),
+            background=background,
+            lines=_card_lines(segment, text_color=text_color, accent_color=accent_color, font_name=font_name),
         )
     return record
 
@@ -441,6 +468,7 @@ def compile_show(
             avatar_path=avatar.path,
             audio_master=audio_master,
             fps=manifest.fps,
+            typography=_resolved_typography(brand, manifest),
         )
         cached = cache_root / f"{digest}.mp4"
         duration = max(0.4, segment_duration(segment, fallback=3.0))

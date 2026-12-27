@@ -83,6 +83,9 @@ class JobStore:
                 )
                 """
             )
+            meta_columns = {row[1] for row in conn.execute("PRAGMA table_info(job_meta)")}
+            if "typography_override" not in meta_columns:
+                conn.execute("ALTER TABLE job_meta ADD COLUMN typography_override TEXT")
 
     def get(self, content_hash: str) -> JobRecord | None:
         with self._connect() as conn:
@@ -177,6 +180,38 @@ class JobStore:
                 (cleaned, now, job_slug),
             )
         return cleaned
+
+    def get_typography_override(self, job_slug: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT typography_override FROM job_meta WHERE job_slug = ?",
+                (job_slug,),
+            ).fetchone()
+        if not row or not row["typography_override"]:
+            return None
+        import json
+
+        payload = json.loads(row["typography_override"])
+        return payload if isinstance(payload, dict) else None
+
+    def set_typography_override(self, job_slug: str, override: dict | None) -> dict:
+        import json
+
+        now = utc_now()
+        encoded = json.dumps(override) if override else None
+        display_name = self.get_display_name(job_slug) or job_slug
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO job_meta (job_slug, display_name, updated_at, typography_override)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(job_slug) DO UPDATE SET
+                    typography_override = excluded.typography_override,
+                    updated_at = excluded.updated_at
+                """,
+                (job_slug, display_name, now, encoded),
+            )
+        return override or {}
 
     def mark_completed(self, content_hash: str) -> None:
         self._set_status(content_hash, "completed", None)

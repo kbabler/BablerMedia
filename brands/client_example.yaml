@@ -19,6 +19,27 @@ show_defaults:
   data_slide: true
   ad_read: true
   credits: true
+style_titles:
+  ink_editorial:
+    label: Ink Editorial
+  graphic_novel:
+    label: Graphic Novel
+  flat_vector:
+    label: Flat Vector
+  clay_studio:
+    label: Clay Studio
+typography:
+  subtitles:
+    font: Arial
+    color: "#FFFFFF"
+    bg_color: "#00000000"
+    outline_color: "#101010"
+    scale: 1.0
+  cards:
+    title_font: Arial
+    text_color: "#FFFFFF"
+    bg_color: "#101418"
+    accent_color: "#D6A15C"
 caption:
   font: Arial
   size: 68

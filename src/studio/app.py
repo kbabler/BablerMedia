@@ -46,8 +46,9 @@ from src.studio.auth import (
     verify_password,
 )
 from src.db import JobStore
-from src.studio.cleanup import CleanupConflict, CleanupError, delete_brand, delete_job
+from src.studio.cleanup import CleanupConflict, CleanupError, contained_path, delete_brand, delete_job, validate_job_id
 from src.studio.jobs import job_detail, list_studio_jobs
+from src.typography import TypographyError, merge_typography, sparse_override, write_override_file
 from src.studio.media import media_response, resolve_job_file
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -105,6 +106,14 @@ class BrandUpdateBody(BaseModel):
     cover_style: str | None = None
     avatar_style: str | None = None
     show_defaults: ShowDefaultsBody | None = None
+    style_titles: dict[str, Any] | None = None
+    typography: dict[str, Any] | None = None
+
+
+class JobTypographyBody(BaseModel):
+    typography_override: dict[str, Any] | None = None
+    reset: bool = False
+    save_to_brand: bool = False
 
 
 def _origin_ok(request: Request) -> bool:
@@ -441,6 +450,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except CleanupError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.put("/api/jobs/{slug}/typography")
+    def api_job_typography(slug: str, body: JobTypographyBody) -> dict[str, Any]:
+        cfg = current_settings()
+        try:
+            slug = validate_job_id(slug)
+            folder = contained_path(cfg.ready_dir, slug)
+        except CleanupError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        store = JobStore(cfg.db_path)
+        record = store.get_by_slug(slug)
+        if record is None and not folder.is_dir():
+            raise HTTPException(status_code=404, detail=f"Unknown job {slug}")
+        try:
+            if body.reset:
+                override: dict[str, Any] = {}
+            else:
+                override = sparse_override(body.typography_override or {})
+        except TypographyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        store.set_typography_override(slug, override or None)
+        if folder.is_dir():
+            write_override_file(folder / "typography_override.json", override)
+            manifest_path = folder / "show_manifest.json"
+            if manifest_path.is_file():
+                import json
+
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if override:
+                    manifest["typography_override"] = override
+                else:
+                    manifest.pop("typography_override", None)
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        if body.save_to_brand:
+            if not record or not record.brand:
+                raise HTTPException(status_code=400, detail="Job has no brand to save typography")
+            try:
+                profile = load_brand(record.brand, cfg.brands_dir)
+                effective = merge_typography(brand_defaults(profile)["typography"], override)
+                update_brand_defaults(record.brand, cfg.brands_dir, {"typography": effective})
+            except FileNotFoundError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except Exception as exc:
+                from src.avatar_bank import BankError
+
+                if isinstance(exc, BankError):
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise
+            store.set_typography_override(slug, None)
+            if folder.is_dir():
+                write_override_file(folder / "typography_override.json", {})
+                manifest_path = folder / "show_manifest.json"
+                if manifest_path.is_file():
+                    import json
+
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    manifest.pop("typography_override", None)
+                    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        return job_detail(slug, cfg)
 
     @app.put("/api/jobs/{slug}/name")
     def api_job_name(slug: str, body: JobNameBody) -> dict[str, Any]:

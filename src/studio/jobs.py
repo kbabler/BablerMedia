@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.config import Settings
+from src.config import Settings, load_brand
 from src.db import JobRecord, JobStore
 from src.publish_queue import PublishStore
+from src.typography import brand_typography, load_override_file, merge_typography, sparse_override
 
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm"}
@@ -154,4 +155,19 @@ def job_detail(slug: str, settings: Settings) -> dict[str, Any]:
                 "draft": draft_path.read_text(encoding="utf-8") if draft_path.exists() else None,
             }
     detail["packets"] = packets
+    store = JobStore(settings.db_path)
+    override = store.get_typography_override(slug) or load_override_file(folder / "typography_override.json")
+    detail["typography_override"] = sparse_override(override) if override else {}
+    brand_slug = detail.get("brand")
+    if brand_slug:
+        try:
+            profile = load_brand(brand_slug, settings.brands_dir)
+            base = brand_typography(profile)
+        except FileNotFoundError:
+            base = {"subtitles": {}, "cards": {}}
+        detail["brand_typography"] = base
+        detail["typography"] = merge_typography(base, detail["typography_override"])
+    else:
+        detail["brand_typography"] = None
+        detail["typography"] = detail["typography_override"]
     return detail

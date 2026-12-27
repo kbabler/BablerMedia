@@ -20,6 +20,7 @@ class CaptionStyle(BaseModel):
     primary_color: str = "&H00FFFFFF"
     highlight_color: str = "&H0000E5FF"
     outline_color: str = "&H00000000"
+    back_color: str = "&H64000000"
     outline: int = 4
     shadow: int = 1
     margin_v: int = 220
@@ -40,6 +41,30 @@ class ShowDefaults(BaseModel):
     credits: bool = True
 
 
+class StyleTitle(BaseModel):
+    label: str
+
+
+class SubtitleTypography(BaseModel):
+    font: str = "Arial"
+    color: str = "#FFFFFF"
+    bg_color: str = "#00000000"
+    outline_color: str = "#000000"
+    scale: float = 1.0
+
+
+class CardTypography(BaseModel):
+    title_font: str = "Arial"
+    text_color: str = "#FFFFFF"
+    bg_color: str = "#101418"
+    accent_color: str = "#D6A15C"
+
+
+class TypographyDefaults(BaseModel):
+    subtitles: SubtitleTypography = Field(default_factory=SubtitleTypography)
+    cards: CardTypography = Field(default_factory=CardTypography)
+
+
 class BrandProfile(BaseModel):
     name: str
     loudness_lufs: float = -16.0
@@ -58,6 +83,8 @@ class BrandProfile(BaseModel):
     cover_style: CoverStyle = "blur_square"
     avatar_style: str = "ink_editorial"
     show_defaults: ShowDefaults = Field(default_factory=ShowDefaults)
+    style_titles: dict[str, StyleTitle] = Field(default_factory=dict)
+    typography: TypographyDefaults = Field(default_factory=TypographyDefaults)
     prompt_rules: list[str] = Field(default_factory=list)
 
     def wave_color(self) -> str:
@@ -130,4 +157,9 @@ def load_brand(name: str, brands_dir: Path | None = None) -> BrandProfile:
         )
     data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     data.setdefault("name", name)
-    return BrandProfile.model_validate(data)
+    profile = BrandProfile.model_validate(data)
+    if "typography" not in data:
+        from src.typography import caption_typography
+
+        profile = profile.model_copy(update={"typography": TypographyDefaults.model_validate(caption_typography(profile))})
+    return profile

@@ -28,6 +28,7 @@ from src.gemini_producer import produce_edit_plan, sanitize_social_pack
 from src.media_probe import probe_media
 from src.resolve_adapter import get_exporter
 from src.timeline import EditPlan, render_social_copy, resolve_edit_plan
+from src.typography import apply_subtitle_style, brand_typography, load_override_file, merge_typography
 from src.transcribe import Transcript, transcribe_audio
 from src.video_renderer import render_master, render_vertical_clips
 
@@ -190,9 +191,13 @@ def process_video(
 
         ass_paths: dict[int, Path] = {}
         play_res = (1080, 1920)
-        clip_style = brand.caption
+        override = store.get_typography_override(job_slug) or load_override_file(
+            settings.ready_dir / job_slug / "typography_override.json"
+        )
+        typography = merge_typography(brand_typography(brand), override)
+        clip_style = apply_subtitle_style(brand.caption, typography)
         if not media.has_video:
-            clip_style = brand.caption.model_copy(
+            clip_style = clip_style.model_copy(
                 update={"margin_v": audiogram_caption_margin(brand, vertical=True)}
             )
         for index, clip in enumerate(timeline.vertical_clips, start=1):
@@ -229,7 +234,7 @@ def process_video(
                 render_master(media, timeline.keep_segments, processing_dir / f"{job_slug}_MASTER.mp4")
             else:
                 console.print("[cyan]Rendering hero audiogram[/cyan]")
-                hero_style = brand.caption.model_copy(
+                hero_style = apply_subtitle_style(brand.caption, typography).model_copy(
                     update={"margin_v": audiogram_caption_margin(brand, vertical=False)}
                 )
                 hero_ass = processing_dir / f"{job_slug}_HERO.ass"
@@ -261,6 +266,8 @@ def process_video(
             explicit=show_manifest_path,
         )
         if show_manifest is not None:
+            if override:
+                show_manifest.typography_override = override
             console.print("[cyan]Compiling SHOW[/cyan]")
             show_path = compile_show(
                 show_manifest,

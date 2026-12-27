@@ -10,6 +10,13 @@ import yaml
 from src.avatar_bank import STYLES, BankError, scaffold_pack, validate_slug, validate_style
 from src.config import BrandProfile, load_brand
 from src.show_manifest import SHOW_KINDS
+from src.typography import (
+    TypographyError,
+    brand_style_titles,
+    brand_typography,
+    normalize_style_titles,
+    normalize_typography,
+)
 
 EDITABLE_SHOW_TOGGLES = ("title_card", "data_slide", "ad_read", "credits")
 VISUALIZER_MODES = ("showwaves", "showfreqs", "radial")
@@ -40,6 +47,8 @@ def brand_defaults(profile: BrandProfile) -> dict[str, Any]:
         "cover_style": profile.cover_style,
         "avatar_style": getattr(profile, "avatar_style", "ink_editorial") or "ink_editorial",
         "show_defaults": {kind: bool(toggles.get(kind, True)) for kind in EDITABLE_SHOW_TOGGLES},
+        "style_titles": brand_style_titles(profile),
+        "typography": brand_typography(profile),
     }
 
 
@@ -64,6 +73,7 @@ def scaffold_brand(slug: str, brands_dir: Path, bank_root: Path, template: str =
         "show_defaults",
         {kind: True for kind in EDITABLE_SHOW_TOGGLES},
     )
+    data.setdefault("style_titles", {style: {"label": style} for style in STYLES})
     brands_dir.mkdir(parents=True, exist_ok=True)
     dest.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     scaffold_pack("brand", slug, bank_root)
@@ -100,6 +110,23 @@ def update_brand_defaults(slug: str, brands_dir: Path, updates: dict[str, Any]) 
             if kind in incoming:
                 current[kind] = bool(incoming[kind])
         data["show_defaults"] = current
+    if "style_titles" in updates:
+        try:
+            data["style_titles"] = normalize_style_titles(updates["style_titles"])
+        except TypographyError as exc:
+            raise BankError(str(exc)) from exc
+    if "typography" in updates:
+        try:
+            incoming = normalize_typography(updates["typography"], sparse=True)
+        except TypographyError as exc:
+            raise BankError(str(exc)) from exc
+        current_type = dict(data.get("typography") or {})
+        for group in ("subtitles", "cards"):
+            merged = dict(current_type.get(group) or {})
+            merged.update(incoming.get(group) or {})
+            if merged:
+                current_type[group] = merged
+        data["typography"] = current_type
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return load_brand(slug, brands_dir)
 

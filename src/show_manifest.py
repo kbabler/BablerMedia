@@ -79,6 +79,7 @@ class ShowManifest(BaseModel):
     enable_viseme: bool = False
     segments: list[ShowSegment] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    typography_override: dict[str, Any] | None = None
 
     @field_validator("job_slug")
     @classmethod

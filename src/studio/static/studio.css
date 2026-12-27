@@ -65,8 +65,8 @@ h3 { font-size: 1.2rem; }
   background: var(--panel);
 }
 
-.topbar-brand { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
-.topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-brand { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; flex: 1 1 auto; }
+.topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .workspace-switch { display: flex; gap: 0.35rem; flex-shrink: 0; }
 .workspace-btn {
   background: transparent;
@@ -77,7 +77,8 @@ h3 { font-size: 1.2rem; }
   flex-shrink: 0;
 }
 .workspace-btn.active { color: var(--text); border-color: var(--accent); background: #1c2130; }
-.topbar-meta { display: flex; gap: 0.55rem; align-items: center; flex-shrink: 0; }
+.topbar-meta { display: flex; gap: 0.55rem; align-items: center; flex-shrink: 0; min-width: 0; }
+.topbar-meta .badge, .topbar-meta button { flex-shrink: 0; white-space: nowrap; }
 
 .shell {
   display: grid;
@@ -424,6 +425,20 @@ button.ghost, .button.ghost {
   align-content: start;
 }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; }
+.confirm-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100% - 2rem));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.45rem; }
 
 .toast {
   position: fixed;
@@ -485,13 +500,110 @@ button.ghost, .button.ghost {
   gap: 0.4rem;
   align-items: center;
 }
-.live-preview-pills { min-width: 0; }
+.live-preview-pills { min-width: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.type-cards-panel {
+  position: absolute;
+  top: 3.4rem;
+  left: 0.7rem;
+  z-index: 4;
+  width: min(28rem, calc(100% - 1.4rem));
+  max-height: calc(100% - 4.2rem);
+  overflow: auto;
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.type-sample-frame {
+  position: relative;
+  min-height: 8.4rem;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #101418;
+  display: grid;
+  align-content: space-between;
+  padding: 0.7rem;
+}
+.subtitle-sample, .card-sample {
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+}
+.card-sample {
+  display: grid;
+  gap: 0.15rem;
+  place-items: center;
+  padding: 0.55rem 0.4rem;
+  border-radius: 8px;
+}
+.card-sample span { display: block; font-size: 0.85rem; }
+.subtitle-sample {
+  justify-self: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+}
+.type-target-switch, .type-role-chips, .type-pairs, .type-scale-chips, .type-font-tiles, .type-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.type-target-switch button.active, .type-role-chips button.active, .type-scale-chips button.active {
+  border-color: var(--accent);
+  background: #1c2130;
+}
+.font-tile {
+  min-width: 4.4rem;
+  padding: 0.35rem 0.5rem;
+  background: #10131b;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.font-tile.active { border-color: var(--accent); background: #1c2130; }
+.type-swatch-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.swatch-dot, .pair-chip {
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #10131b;
+}
+.pair-chip {
+  width: auto;
+  min-width: 2.4rem;
+  border-radius: 999px;
+  display: inline-flex;
+  overflow: hidden;
+}
+.pair-chip span { display: block; width: 1.1rem; height: 1.1rem; }
+.swatch-dot.active, .pair-chip.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hex-toggle { padding: 0.18rem 0.45rem; }
+.type-hex {
+  width: 6.4rem;
+  padding: 0.22rem 0.4rem;
+  display: none;
+}
+.type-swatch-row:hover .type-hex,
+.type-swatch-row:focus-within .type-hex,
+.type-hex.expanded { display: inline-block; }
+.type-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.icon-chip { padding: 0.28rem 0.6rem; }
 .style-pill, .seg-pill {
   background: rgba(15, 17, 21, 0.78);
   color: var(--text);
   border: 1px solid var(--line);
   padding: 0.22rem 0.55rem;
   white-space: nowrap;
+}
+.style-chip-label {
+  min-width: 2.4rem;
+  outline: none;
+}
+.style-chip-label[contenteditable="true"] {
+  border-bottom: 1px solid var(--accent);
 }
 .style-pill.active, .seg-pill.active {
   border-color: var(--accent);

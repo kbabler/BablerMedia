@@ -1,5 +1,20 @@
 const STYLES = ["ink_editorial", "graphic_novel", "flat_vector", "clay_studio"];
+const STYLE_FALLBACKS = {
+  ink_editorial: "Ink Editorial",
+  graphic_novel: "Graphic Novel",
+  flat_vector: "Flat Vector",
+  clay_studio: "Clay Studio",
+};
 const POSES = ["neutral", "talking_a", "talking_b", "reaction_nod"];
+const TYPE_TILE_FONTS = ["Arial", "Georgia", "Impact", "Times New Roman", "Segoe UI", "Jersey 25"];
+const TYPE_SWATCHES = ["#FFFFFF", "#F4EFE4", "#D6A15C", "#3DBE8C", "#E06B7A", "#7EB6FF", "#101418", "#000000"];
+const TYPE_PAIRS = [
+  { id: "night-gold", bg: "#101418", accent: "#D6A15C", text: "#FFFFFF" },
+  { id: "paper-ink", bg: "#F4EFE4", accent: "#8A4B2F", text: "#1A1612" },
+  { id: "signal", bg: "#10131B", accent: "#3DBE8C", text: "#FFFFFF" },
+  { id: "ember", bg: "#1A1010", accent: "#E06B7A", text: "#FFFFFF" },
+];
+const TYPE_SCALES = [0.85, 1, 1.15, 1.3];
 
 const state = {
   csrf: "",
@@ -17,6 +32,11 @@ const state = {
   bankSlug: null,
   previewStyle: "ink_editorial",
   saveTimer: null,
+  styleTitles: {},
+  renamingStyle: null,
+  jobTypography: null,
+  typeTarget: "subtitles",
+  typeColorKey: "color",
 };
 
 async function api(path, options = {}) {
@@ -205,11 +225,18 @@ function renderDraft(detail) {
 }
 
 function resetDeleteConfirms() {
-  document.getElementById("delete-job").classList.remove("hidden");
-  document.getElementById("confirm-delete-job").classList.add("hidden");
+  document.getElementById("delete-job-modal").classList.add("hidden");
   document.getElementById("delete-brand").classList.remove("hidden");
   document.getElementById("confirm-delete-brand").classList.add("hidden");
   setStatus("delete-brand-status", "");
+}
+
+function setDeleteJobModal(open) {
+  document.getElementById("delete-job-modal").classList.toggle("hidden", !open);
+  if (open) {
+    const name = state.detail?.display_name || state.selected || "this job";
+    document.getElementById("delete-job-copy").textContent = `Delete ${name}? This removes the job, ready files, and publish packets.`;
+  }
 }
 
 function clearJobSelection() {
@@ -237,6 +264,7 @@ async function selectJob(slug) {
   }
   document.getElementById("job-brand").textContent = detail.brand || "unassigned";
   renderJobBrandRef(detail.brand);
+  renderJobTypography(detail);
   document.getElementById("job-origin").textContent = `${formatOriginDate(detail.origin_date)} · ${detail.media_kind || "media"} · ${detail.job_slug}`;
   const status = document.getElementById("job-status");
   status.textContent = displayStatus(detail.status);
@@ -346,9 +374,224 @@ function brandBySlug(slug) {
 function renderJobBrandRef(brandSlug) {
   const brand = brandBySlug(brandSlug);
   const style = brand?.defaults?.avatar_style || "ink_editorial";
+  const titles = brand?.defaults?.style_titles || {};
+  const label = styleLabel(style, titles);
   document.getElementById("job-brand-style").textContent = brandSlug
-    ? `${brandSlug} · ${style}`
+    ? `${brandSlug} · ${label}`
     : "Brand style is read-only here.";
+}
+
+function colorSwatchValue(value) {
+  const raw = String(value || "#FFFFFF").replace("#", "");
+  return `#${raw.slice(0, 6).toUpperCase()}`;
+}
+
+function cloneTypography(typography) {
+  return {
+    subtitles: { ...(typography?.subtitles || {}) },
+    cards: { ...(typography?.cards || {}) },
+  };
+}
+
+function currentJobTypography() {
+  return cloneTypography(state.jobTypography || state.detail?.typography || {});
+}
+
+function tileFonts(current) {
+  const fonts = [...TYPE_TILE_FONTS];
+  if (current && !fonts.includes(current)) fonts.unshift(current);
+  return fonts.slice(0, 6);
+}
+
+function typeColorRoles() {
+  return state.typeTarget === "cards"
+    ? [["text_color", "Text"], ["bg_color", "BG"], ["accent_color", "Accent"]]
+    : [["color", "Fill"], ["outline_color", "Outline"], ["bg_color", "BG"]];
+}
+
+function activeTypeColor() {
+  const group = currentJobTypography()[state.typeTarget] || {};
+  return group[state.typeColorKey] || "#FFFFFF";
+}
+
+function setActiveTypeColor(value) {
+  const next = cloneTypography(currentJobTypography());
+  next[state.typeTarget][state.typeColorKey] = value;
+  state.jobTypography = next;
+  paintTypeSamples(next);
+  renderTypePicker();
+  saveJobTypography();
+}
+
+function sparseJobOverride(effective, brandType) {
+  const override = { subtitles: {}, cards: {} };
+  for (const key of Object.keys(effective.subtitles || {})) {
+    if (String(effective.subtitles[key]) !== String(brandType?.subtitles?.[key])) {
+      override.subtitles[key] = effective.subtitles[key];
+    }
+  }
+  for (const key of Object.keys(effective.cards || {})) {
+    if (String(effective.cards[key]) !== String(brandType?.cards?.[key])) {
+      override.cards[key] = effective.cards[key];
+    }
+  }
+  if (!Object.keys(override.subtitles).length) delete override.subtitles;
+  if (!Object.keys(override.cards).length) delete override.cards;
+  return override;
+}
+
+function paintTypeSamples(typography) {
+  const sub = typography.subtitles || {};
+  const cards = typography.cards || {};
+  const frame = document.getElementById("type-sample-frame");
+  frame.style.background = cards.bg_color || "#101418";
+  const subtitle = document.getElementById("subtitle-sample");
+  subtitle.style.fontFamily = `"${sub.font || "Arial"}", sans-serif`;
+  subtitle.style.color = sub.color || "#FFFFFF";
+  subtitle.style.background = sub.bg_color || "transparent";
+  subtitle.style.textShadow = `0 0 2px ${sub.outline_color || "#000000"}`;
+  subtitle.style.fontSize = `${Math.round(18 * (sub.scale || 1))}px`;
+  const card = document.getElementById("card-sample");
+  card.style.fontFamily = `"${cards.title_font || "Arial"}", sans-serif`;
+  card.style.color = cards.text_color || "#FFFFFF";
+  card.style.background = cards.bg_color || "#101418";
+  card.querySelector("span").style.color = cards.accent_color || "#D6A15C";
+}
+
+function renderTypePicker() {
+  const typography = currentJobTypography();
+  const group = typography[state.typeTarget] || {};
+  const currentFont = state.typeTarget === "cards" ? group.title_font : group.font;
+  const fonts = document.getElementById("type-font-tiles");
+  fonts.innerHTML = "";
+  tileFonts(currentFont).forEach((font) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `font-tile${currentFont === font ? " active" : ""}`;
+    button.style.fontFamily = `"${font}", sans-serif`;
+    button.textContent = font;
+    button.title = font;
+    button.addEventListener("click", () => {
+      const next = cloneTypography(currentJobTypography());
+      if (state.typeTarget === "cards") next.cards.title_font = font;
+      else next.subtitles.font = font;
+      state.jobTypography = next;
+      paintTypeSamples(next);
+      renderTypePicker();
+      saveJobTypography();
+    });
+    fonts.appendChild(button);
+  });
+  const roles = document.getElementById("type-role-chips");
+  roles.innerHTML = "";
+  typeColorRoles().forEach(([key, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `ghost${state.typeColorKey === key ? " active" : ""}`;
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      state.typeColorKey = key;
+      renderTypePicker();
+    });
+    roles.appendChild(button);
+  });
+  const swatches = document.getElementById("type-swatches");
+  swatches.innerHTML = "";
+  const current = colorSwatchValue(activeTypeColor());
+  TYPE_SWATCHES.forEach((color) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `swatch-dot${current === color ? " active" : ""}`;
+    button.style.background = color;
+    button.title = color;
+    button.addEventListener("click", () => setActiveTypeColor(color));
+    swatches.appendChild(button);
+  });
+  document.getElementById("type-hex").value = current;
+  const pairs = document.getElementById("type-pairs");
+  pairs.innerHTML = "";
+  TYPE_PAIRS.forEach((pair) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pair-chip";
+    button.title = `${pair.bg} / ${pair.accent}`;
+    button.innerHTML = `<span style="background:${pair.bg}"></span><span style="background:${pair.accent}"></span>`;
+    button.addEventListener("click", () => {
+      const next = cloneTypography(currentJobTypography());
+      next.cards.bg_color = pair.bg;
+      next.cards.accent_color = pair.accent;
+      next.cards.text_color = pair.text;
+      next.subtitles.color = pair.text;
+      next.subtitles.bg_color = pair.bg;
+      state.jobTypography = next;
+      paintTypeSamples(next);
+      renderTypePicker();
+      saveJobTypography();
+    });
+    pairs.appendChild(button);
+  });
+  const scales = document.getElementById("type-scale-chips");
+  scales.innerHTML = "";
+  scales.classList.toggle("hidden", state.typeTarget !== "subtitles");
+  TYPE_SCALES.forEach((scale) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `ghost${Number(typography.subtitles?.scale || 1) === scale ? " active" : ""}`;
+    button.textContent = `${scale}×`;
+    button.addEventListener("click", () => {
+      const next = cloneTypography(currentJobTypography());
+      next.subtitles.scale = scale;
+      state.jobTypography = next;
+      paintTypeSamples(next);
+      renderTypePicker();
+      saveJobTypography();
+    });
+    scales.appendChild(button);
+  });
+  document.querySelectorAll("[data-type-target]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.typeTarget === state.typeTarget);
+  });
+}
+
+function renderJobTypography(detail) {
+  const hasBrand = Boolean(detail?.brand);
+  document.getElementById("type-cards-toggle").classList.toggle("hidden", !hasBrand);
+  if (!hasBrand) {
+    document.getElementById("type-cards-panel").classList.add("hidden");
+    state.jobTypography = null;
+    return;
+  }
+  const brand = brandBySlug(detail.brand);
+  const typography = detail.typography || detail.brand_typography || brand?.defaults?.typography || {};
+  state.jobTypography = cloneTypography(typography);
+  if (!typeColorRoles().some(([key]) => key === state.typeColorKey)) {
+    state.typeColorKey = typeColorRoles()[0][0];
+  }
+  paintTypeSamples(state.jobTypography);
+  renderTypePicker();
+}
+
+async function saveJobTypography({ reset = false, saveToBrand = false } = {}) {
+  if (!state.selected || !state.detail?.brand) return;
+  const effective = currentJobTypography();
+  const override = reset ? {} : sparseJobOverride(effective, state.detail.brand_typography);
+  try {
+    const detail = await api(`/api/jobs/${encodeURIComponent(state.selected)}/typography`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        typography_override: override,
+        reset,
+        save_to_brand: saveToBrand,
+      }),
+    });
+    state.detail = detail;
+    renderJobTypography(detail);
+    if (saveToBrand) await refreshBanks();
+    setStatus("type-status", reset ? "Reset" : saveToBrand ? "Pushed to brand" : "");
+  } catch (error) {
+    setStatus("type-status", error.message);
+  }
 }
 
 function setWorkspace(name, brandSlug) {
@@ -410,6 +653,7 @@ function selectBank(kind, slug) {
   document.getElementById("live-stage").classList.toggle("hidden", kind !== "brand");
   resetDeleteConfirms();
   if (kind === "brand" && item?.defaults) fillBrandForm(item.defaults);
+  else state.styleTitles = {};
   renderStylePills();
   renderLivePreview(item);
   renderBankMatrix(kind, item);
@@ -427,17 +671,93 @@ function fillBrandForm(defaults) {
     const key = button.dataset.segment;
     button.classList.toggle("active", toggles[key] !== false);
   });
+  state.styleTitles = normalizeClientStyleTitles(defaults.style_titles || {});
+}
+
+function normalizeClientStyleTitles(titles) {
+  const next = {};
+  STYLES.forEach((style) => {
+    next[style] = { label: styleLabel(style, titles) };
+  });
+  return next;
+}
+
+function styleLabel(style, titles) {
+  const label = titles?.[style]?.label;
+  if (label && label !== style) return label;
+  return STYLE_FALLBACKS[style] || style;
+}
+
+function collectStyleTitles() {
+  return normalizeClientStyleTitles(state.styleTitles);
+}
+
+function beginStyleRename(style) {
+  if (state.bankKind !== "brand") return;
+  state.renamingStyle = style;
+  const label = document.querySelector(`.style-pill[data-style="${style}"] .style-chip-label`);
+  if (!label) return;
+  label.contentEditable = "true";
+  label.focus();
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function commitStyleRename(style, raw) {
+  const label = String(raw || "").replace(/\s+/g, " ").trim() || STYLE_FALLBACKS[style] || style;
+  state.styleTitles[style] = { label: label.slice(0, 40) };
+  state.renamingStyle = null;
+  const item = currentBankItem();
+  if (item?.defaults) item.defaults.style_titles = collectStyleTitles();
+  renderStylePills();
+  renderBankMatrix(state.bankKind, currentBankItem());
+  queueBrandSave();
 }
 
 function renderStylePills() {
+  if (state.renamingStyle) return;
   const root = document.getElementById("style-pills");
   root.innerHTML = "";
+  const titles = state.styleTitles && Object.keys(state.styleTitles).length
+    ? state.styleTitles
+    : currentBankItem()?.defaults?.style_titles || {};
   STYLES.forEach((style, index) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `style-pill${state.previewStyle === style ? " active" : ""}`;
-    button.textContent = `${index + 1} ${style}`;
-    button.addEventListener("click", () => setPreviewStyle(style));
+    button.dataset.style = style;
+    button.title = style;
+    button.innerHTML = `<span class="style-index">${index + 1}</span> <span class="style-chip-label">${escapeHtml(styleLabel(style, titles))}</span>`;
+    button.addEventListener("click", (event) => {
+      if (state.renamingStyle === style) {
+        event.preventDefault();
+        return;
+      }
+      if (state.previewStyle === style && event.target.closest(".style-chip-label")) {
+        event.preventDefault();
+        beginStyleRename(style);
+        return;
+      }
+      setPreviewStyle(style);
+    });
+    const label = button.querySelector(".style-chip-label");
+    label.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitStyleRename(style, label.textContent);
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        state.renamingStyle = null;
+        renderStylePills();
+      }
+    });
+    label.addEventListener("blur", () => {
+      if (state.renamingStyle === style) commitStyleRename(style, label.textContent);
+    });
     root.appendChild(button);
   });
 }
@@ -518,7 +838,8 @@ function renderBankMatrix(kind, item) {
     strip.className = `contact-strip${state.previewStyle === style ? " active" : ""}`;
     const meta = document.createElement("div");
     meta.className = "contact-meta";
-    meta.innerHTML = `<strong title="${style}">${style}</strong><span class="pill slate tabular">${readiness.ready}/4</span>`;
+    const label = styleLabel(style, item.defaults?.style_titles || state.styleTitles || {});
+    meta.innerHTML = `<strong title="${style}" data-style="${style}">${escapeHtml(label)}</strong><span class="pill slate tabular">${readiness.ready}/4</span>`;
     const poses = document.createElement("div");
     poses.className = "pose-strip";
     for (const pose of POSES) {
@@ -564,6 +885,7 @@ function brandPayload() {
     cover_style: document.getElementById("brand-cover-style").value,
     avatar_style: state.previewStyle,
     show_defaults,
+    style_titles: collectStyleTitles(),
   };
 }
 
@@ -577,6 +899,10 @@ async function saveBrandNow() {
     });
     await refreshBanks();
     const item = currentBankItem();
+    if (state.renamingStyle) {
+      setStatus("brand-save-status", "Saved");
+      return;
+    }
     if (item?.defaults) fillBrandForm(item.defaults);
     renderStylePills();
     renderLivePreview(item);
@@ -597,7 +923,7 @@ function queueBrandSave() {
 }
 
 function typingInField(target) {
-  return Boolean(target && (target.closest("input, textarea, select") || target.isContentEditable));
+  return Boolean(target && (target.closest("input, textarea, select, [contenteditable='true']") || target.isContentEditable));
 }
 
 async function uploadPose(kind, slug, style, pose, file) {
@@ -674,8 +1000,10 @@ document.getElementById("confirm-delete-brand").addEventListener("click", async 
 });
 document.getElementById("delete-job").addEventListener("click", () => {
   if (!state.selected) return;
-  document.getElementById("delete-job").classList.add("hidden");
-  document.getElementById("confirm-delete-job").classList.remove("hidden");
+  setDeleteJobModal(true);
+});
+document.querySelectorAll("[data-close-delete-job]").forEach((el) => {
+  el.addEventListener("click", () => setDeleteJobModal(false));
 });
 document.getElementById("confirm-delete-job").addEventListener("click", async () => {
   if (!state.selected) return;
@@ -693,6 +1021,28 @@ document.getElementById("confirm-delete-job").addEventListener("click", async ()
 document.querySelectorAll("#tune-popover input, #tune-popover select").forEach((el) => {
   el.addEventListener("change", queueBrandSave);
 });
+document.getElementById("type-cards-toggle").addEventListener("click", () => {
+  document.getElementById("type-cards-panel").classList.toggle("hidden");
+});
+document.querySelectorAll("[data-type-target]").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.typeTarget = button.dataset.typeTarget;
+    state.typeColorKey = typeColorRoles()[0][0];
+    renderTypePicker();
+  });
+});
+document.getElementById("type-hex-toggle").addEventListener("click", () => {
+  document.getElementById("type-hex").classList.toggle("expanded");
+  document.getElementById("type-hex").focus();
+});
+document.getElementById("type-hex").addEventListener("change", () => {
+  const value = document.getElementById("type-hex").value.trim();
+  if (/^#?[0-9A-Fa-f]{3,8}$/.test(value)) {
+    setActiveTypeColor(value.startsWith("#") ? value.toUpperCase() : `#${value.toUpperCase()}`);
+  }
+});
+document.getElementById("type-reset").addEventListener("click", () => saveJobTypography({ reset: true }));
+document.getElementById("type-save-brand").addEventListener("click", () => saveJobTypography({ saveToBrand: true }));
 document.querySelectorAll(".seg-pill").forEach((button) => {
   button.addEventListener("click", () => {
     button.classList.toggle("active");

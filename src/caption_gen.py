@@ -137,7 +137,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{style.font},{style.size},{style.primary_color},{style.highlight_color},{style.outline_color},&H64000000,-1,0,0,0,100,100,0,0,1,{style.outline},{style.shadow},{alignment},60,60,{margin_v},1
+Style: Default,{style.font},{style.size},{style.primary_color},{style.highlight_color},{style.outline_color},{style.back_color},-1,0,0,0,100,100,0,0,1,{style.outline},{style.shadow},{alignment},60,60,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
