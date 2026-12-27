@@ -13,6 +13,23 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from src.avatar_bank import (
+    BankError,
+    list_guest_slugs,
+    load_pack_manifest,
+    pack_readiness,
+    save_pose_png,
+    scaffold_pack,
+    validate_pose,
+    validate_slug,
+    validate_style,
+)
+from src.brand_profiles import (
+    brand_defaults,
+    list_brand_slugs,
+    scaffold_brand,
+    update_brand_defaults,
+)
 from src.config import REPO_ROOT, Settings, get_settings, load_brand
 from src.pipeline import is_media, process_video
 from src.publish_queue import PublishStateError, PublishStore, approve_job, queue_job, run_queue
@@ -61,6 +78,32 @@ class PublishRunBody(BaseModel):
     job_slug: str | None = None
     dry_run: bool = True
     live: bool = False
+
+
+class BrandCreateBody(BaseModel):
+    slug: str
+    template: str = "personal"
+
+
+class GuestCreateBody(BaseModel):
+    slug: str
+
+
+class ShowDefaultsBody(BaseModel):
+    title_card: bool | None = None
+    data_slide: bool | None = None
+    ad_read: bool | None = None
+    credits: bool | None = None
+
+
+class BrandUpdateBody(BaseModel):
+    visualizer_mode: str | None = None
+    visualizer_opacity: float | None = None
+    visualizer_vignette: float | None = None
+    visualizer_grain: float | None = None
+    cover_style: str | None = None
+    avatar_style: str | None = None
+    show_defaults: ShowDefaultsBody | None = None
 
 
 def _origin_ok(request: Request) -> bool:
@@ -216,11 +259,154 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "platforms": list(PLATFORMS),
         }
 
+    def _bank_root() -> Path:
+        return current_settings().avatars_dir
+
+    def _brand_item(slug: str) -> dict[str, Any]:
+        cfg = current_settings()
+        profile = load_brand(slug, cfg.brands_dir)
+        return {
+            "slug": slug,
+            "name": profile.name,
+            "defaults": brand_defaults(profile),
+            "bank": load_pack_manifest("brand", slug, cfg.avatars_dir),
+            "readiness": pack_readiness("brand", slug, cfg.avatars_dir),
+        }
+
+    def _guest_item(slug: str) -> dict[str, Any]:
+        cfg = current_settings()
+        return {
+            "slug": slug,
+            "bank": load_pack_manifest("guest", slug, cfg.avatars_dir),
+            "readiness": pack_readiness("guest", slug, cfg.avatars_dir),
+        }
+
+    def _http_bank_error(exc: Exception) -> HTTPException:
+        if isinstance(exc, FileNotFoundError):
+            return HTTPException(status_code=404, detail=str(exc))
+        return HTTPException(status_code=400, detail=str(exc))
+
     @app.get("/api/brands")
     def api_brands() -> dict[str, Any]:
         cfg = current_settings()
-        brands = sorted(path.stem for path in cfg.brands_dir.glob("*.yaml"))
-        return {"brands": brands}
+        slugs = list_brand_slugs(cfg.brands_dir)
+        return {"brands": slugs, "items": [_brand_item(slug) for slug in slugs]}
+
+    @app.post("/api/brands")
+    def api_create_brand(body: BrandCreateBody) -> dict[str, Any]:
+        cfg = current_settings()
+        try:
+            scaffold_brand(body.slug, cfg.brands_dir, cfg.avatars_dir, template=body.template)
+            return _brand_item(validate_slug(body.slug, label="brand"))
+        except (BankError, FileNotFoundError) as exc:
+            raise _http_bank_error(exc) from exc
+
+    @app.put("/api/brands/{brand}")
+    def api_update_brand(brand: str, body: BrandUpdateBody) -> dict[str, Any]:
+        cfg = current_settings()
+        updates = body.model_dump(exclude_none=True)
+        try:
+            update_brand_defaults(brand, cfg.brands_dir, updates)
+            return _brand_item(validate_slug(brand, label="brand"))
+        except (BankError, FileNotFoundError) as exc:
+            raise _http_bank_error(exc) from exc
+
+    @app.get("/api/brands/{brand}/avatars/{style}/{pose}")
+    def api_brand_avatar(brand: str, style: str, pose: str) -> FileResponse:
+        cfg = current_settings()
+        try:
+            slug = validate_slug(brand, label="brand")
+            style = validate_style(style)
+            pose = validate_pose(pose)
+        except BankError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        path = (cfg.avatars_dir / slug / style / f"{pose}.png").resolve()
+        root = (cfg.avatars_dir / slug).resolve()
+        if root not in path.parents or not path.is_file():
+            legacy = (cfg.avatars_dir / slug / f"{style}.png").resolve()
+            if pose == "neutral" and legacy.is_file() and root in legacy.parents:
+                return FileResponse(legacy, media_type="image/png")
+            raise HTTPException(status_code=404, detail="Avatar still not found")
+        return FileResponse(path, media_type="image/png")
+
+    @app.post("/api/brands/{brand}/avatars/{style}/{pose}")
+    async def api_upload_brand_avatar(
+        brand: str,
+        style: str,
+        pose: str,
+        file: UploadFile = File(...),
+    ) -> dict[str, Any]:
+        cfg = current_settings()
+        try:
+            validate_slug(brand, label="brand")
+            if not (cfg.brands_dir / f"{brand}.yaml").is_file():
+                raise FileNotFoundError(f"Unknown brand {brand}")
+            data = await file.read()
+            return save_pose_png(
+                "brand",
+                brand,
+                style,
+                pose,
+                data,
+                content_type=file.content_type,
+                bank_root=cfg.avatars_dir,
+            )
+        except (BankError, FileNotFoundError) as exc:
+            raise _http_bank_error(exc) from exc
+
+    @app.get("/api/guests")
+    def api_guests() -> dict[str, Any]:
+        slugs = list_guest_slugs(_bank_root())
+        return {"guests": slugs, "items": [_guest_item(slug) for slug in slugs]}
+
+    @app.post("/api/guests")
+    def api_create_guest(body: GuestCreateBody) -> dict[str, Any]:
+        try:
+            slug = validate_slug(body.slug, label="guest")
+            scaffold_pack("guest", slug, _bank_root())
+            return _guest_item(slug)
+        except BankError as exc:
+            raise _http_bank_error(exc) from exc
+
+    @app.get("/api/guests/{slug}/avatars/{style}/{pose}")
+    def api_guest_avatar(slug: str, style: str, pose: str) -> FileResponse:
+        cfg = current_settings()
+        try:
+            slug = validate_slug(slug, label="guest")
+            style = validate_style(style)
+            pose = validate_pose(pose)
+        except BankError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        path = (cfg.avatars_dir / "guests" / slug / style / f"{pose}.png").resolve()
+        root = (cfg.avatars_dir / "guests" / slug).resolve()
+        if root not in path.parents or not path.is_file():
+            raise HTTPException(status_code=404, detail="Guest still not found")
+        return FileResponse(path, media_type="image/png")
+
+    @app.post("/api/guests/{slug}/avatars/{style}/{pose}")
+    async def api_upload_guest_avatar(
+        slug: str,
+        style: str,
+        pose: str,
+        file: UploadFile = File(...),
+    ) -> dict[str, Any]:
+        try:
+            slug = validate_slug(slug, label="guest")
+            guest_dir = _bank_root() / "guests" / slug
+            if not guest_dir.is_dir():
+                raise FileNotFoundError(f"Unknown guest {slug}")
+            data = await file.read()
+            return save_pose_png(
+                "guest",
+                slug,
+                style,
+                pose,
+                data,
+                content_type=file.content_type,
+                bank_root=_bank_root(),
+            )
+        except (BankError, FileNotFoundError) as exc:
+            raise _http_bank_error(exc) from exc
 
     @app.get("/api/jobs")
     def api_jobs() -> dict[str, Any]:

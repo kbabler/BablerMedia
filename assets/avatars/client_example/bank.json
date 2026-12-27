@@ -1,10 +1,49 @@
 {
-  "brand": "client_example",
-  "default_preset": "flat_vector",
+  "default_style": "ink_editorial",
+  "default_preset": "ink_editorial",
+  "styles": {
+    "ink_editorial": {
+      "poses": {
+        "neutral": "ink_editorial/neutral.png",
+        "talking_a": "ink_editorial/talking_a.png",
+        "talking_b": "ink_editorial/talking_b.png",
+        "reaction_nod": "ink_editorial/reaction_nod.png"
+      },
+      "thumb_16x9": "ink_editorial/thumb_16x9.png"
+    },
+    "graphic_novel": {
+      "poses": {
+        "neutral": "graphic_novel/neutral.png",
+        "talking_a": "graphic_novel/talking_a.png",
+        "talking_b": "graphic_novel/talking_b.png",
+        "reaction_nod": "graphic_novel/reaction_nod.png"
+      },
+      "thumb_16x9": "graphic_novel/thumb_16x9.png"
+    },
+    "flat_vector": {
+      "poses": {
+        "neutral": "flat_vector/neutral.png",
+        "talking_a": "flat_vector/talking_a.png",
+        "talking_b": "flat_vector/talking_b.png",
+        "reaction_nod": "flat_vector/reaction_nod.png"
+      },
+      "thumb_16x9": "flat_vector/thumb_16x9.png"
+    },
+    "clay_studio": {
+      "poses": {
+        "neutral": "clay_studio/neutral.png",
+        "talking_a": "clay_studio/talking_a.png",
+        "talking_b": "clay_studio/talking_b.png",
+        "reaction_nod": "clay_studio/reaction_nod.png"
+      },
+      "thumb_16x9": "clay_studio/thumb_16x9.png"
+    }
+  },
   "presets": {
-    "ink_editorial": "ink_editorial.png",
-    "graphic_novel": "graphic_novel.png",
-    "flat_vector": "flat_vector.png",
-    "clay_studio": "clay_studio.png"
-  }
+    "ink_editorial": "ink_editorial/neutral.png",
+    "graphic_novel": "graphic_novel/neutral.png",
+    "flat_vector": "flat_vector/neutral.png",
+    "clay_studio": "clay_studio/neutral.png"
+  },
+  "brand": "client_example"
 }

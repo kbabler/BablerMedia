@@ -1,6 +1,14 @@
 from pathlib import Path
 
-from src.avatar_bank import resolve_avatar
+import pytest
+
+from src.avatar_bank import (
+    BankError,
+    resolve_avatar,
+    resolve_pose_path,
+    scaffold_pack,
+    validate_slug,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -10,7 +18,8 @@ def test_character_bank_reads_approved_stills_without_writing(tmp_path: Path):
     before = {path: path.stat().st_mtime for path in bank.rglob("*") if path.is_file()}
     resolved = resolve_avatar("personal", "graphic_novel")
     assert resolved.path is not None
-    assert resolved.path.name.startswith("graphic_novel")
+    assert resolved.path.name == "neutral.png"
+    assert resolved.path.parent.name == "graphic_novel"
     assert resolved.fallback is False
     after = {path: path.stat().st_mtime for path in bank.rglob("*") if path.is_file()}
     assert after == before
@@ -37,3 +46,40 @@ def test_speaker_id_alias_can_select_a_preset():
     resolved = resolve_avatar("personal", "flat_vector")
     assert resolved.path is not None
     assert resolved.preset == "flat_vector"
+
+
+def test_pose_fallback_talking_b_to_talking_a_to_neutral(tmp_path: Path):
+    folder = scaffold_pack("brand", "personal", tmp_path)
+    talking_a = folder / "ink_editorial" / "talking_a.png"
+    talking_a.write_bytes(b"talk-a")
+    path, used, fallback, note = resolve_pose_path(folder, "ink_editorial", "talking_b")
+    assert path == talking_a
+    assert used == "talking_a"
+    assert fallback is True
+    assert note is not None
+    resolved = resolve_avatar("personal", "ink_editorial", bank_root=tmp_path, pose="talking_b")
+    assert resolved.path == talking_a
+    assert resolved.fallback is True
+
+
+def test_missing_optional_pose_does_not_fail_when_neutral_exists(tmp_path: Path):
+    folder = scaffold_pack("brand", "personal", tmp_path)
+    neutral = folder / "ink_editorial" / "neutral.png"
+    neutral.write_bytes(b"neutral")
+    resolved = resolve_avatar(
+        "personal",
+        "ink_editorial",
+        bank_root=tmp_path,
+        pose="reaction_nod",
+        fallback_image=None,
+    )
+    assert resolved.path == neutral
+    assert resolved.pose == "neutral"
+
+
+def test_slug_validation_rejects_path_traversal():
+    with pytest.raises(BankError):
+        validate_slug("../etc", label="brand")
+    with pytest.raises(BankError):
+        validate_slug("Personal", label="brand")
+    assert validate_slug("client_example") == "client_example"

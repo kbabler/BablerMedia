@@ -119,6 +119,8 @@ Then start the server and open [http://127.0.0.1:8765](http://127.0.0.1:8765):
 python -m src.studio
 ```
 
+The top bar switches between **Jobs** and **Brands & Bank**. Jobs keeps the existing cockpit. Brands & Bank edits brand YAML defaults and uploads approved PNG stills into `assets/avatars/{brand}/{style}/{pose}.png`. Guest packs live under `assets/avatars/guests/{guest_slug}/`. Missing poses fall back `talking_b` → `talking_a` → `neutral` → brand cover; jobs do not fail when optional poses are absent. Portraits are never generated per job.
+
 ## Resolve import
 
 DaVinci Resolve Free drops FCPXML markers on import, so markers travel in the EDL sidecar.

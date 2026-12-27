@@ -12,6 +12,13 @@ visualizer_opacity: 0.68
 visualizer_vignette: 0.0
 visualizer_grain: 0.0
 cover_style: blur_square
+avatar_style: ink_editorial
+show_defaults:
+  title_card: true
+  talking_head: true
+  data_slide: true
+  ad_read: true
+  credits: true
 caption:
   font: Arial
   size: 72

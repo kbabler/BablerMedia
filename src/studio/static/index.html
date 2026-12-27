@@ -9,7 +9,13 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>BablerMedia Studio</h1>
+    <div class="topbar-brand">
+      <h1>BablerMedia Studio</h1>
+      <nav class="workspace-switch" aria-label="Studio workspaces">
+        <button type="button" class="workspace-btn active" data-workspace="jobs">Jobs</button>
+        <button type="button" class="workspace-btn" data-workspace="bank">Brands &amp; Bank</button>
+      </nav>
+    </div>
     <div class="topbar-meta">
       <span id="dry-run-badge" class="badge amber">DRY RUN ONLY</span>
       <button id="open-ingest" type="button">+ Ingest</button>
@@ -17,7 +23,7 @@
     </div>
   </header>
 
-  <div class="shell">
+  <div id="jobs-workspace" class="shell">
     <aside class="rail">
       <div class="rail-head">
         <h2>Jobs</h2>
@@ -60,6 +66,10 @@
         </nav>
 
         <section id="tab-media" class="tab-panel">
+          <div id="job-brand-ref" class="brand-ref">
+            <p id="job-brand-style" class="muted">Brand style is read-only here.</p>
+            <button id="open-brand-bank" type="button" class="ghost">Open Brands &amp; Bank</button>
+          </div>
           <div id="show-block" class="hero-block hidden">
             <p class="player-label">SHOW 16:9</p>
             <div class="hero-frame">
@@ -121,6 +131,82 @@
             </div>
             <pre id="substack-draft" class="draft-preview"></pre>
           </article>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <div id="bank-workspace" class="shell hidden">
+    <aside class="rail">
+      <div class="rail-head">
+        <h2>Brands</h2>
+        <button id="new-brand" type="button" class="ghost">+ New Brand</button>
+      </div>
+      <div id="brand-list" class="job-list"></div>
+      <div class="rail-head guest-head">
+        <h2>Guests</h2>
+        <button id="new-guest" type="button" class="ghost">+ New Guest</button>
+      </div>
+      <div id="guest-list" class="job-list"></div>
+    </aside>
+    <main class="stage bank-stage">
+      <section id="empty-bank" class="empty-stage">
+        <p class="muted">Select a brand or guest to edit defaults and upload approved stills.</p>
+      </section>
+      <section id="bank-stage" class="hidden">
+        <header class="stage-head">
+          <div>
+            <p id="bank-kind" class="eyebrow"></p>
+            <h2 id="bank-title"></h2>
+          </div>
+        </header>
+        <form id="brand-defaults-form" class="brand-form">
+          <h3>Brand profile &amp; defaults</h3>
+          <div class="brand-form-grid">
+            <label>Visualizer mode
+              <select id="brand-visualizer-mode">
+                <option value="showwaves">showwaves</option>
+                <option value="showfreqs">showfreqs</option>
+                <option value="radial">radial</option>
+              </select>
+            </label>
+            <label>Opacity
+              <input id="brand-visualizer-opacity" type="number" min="0" max="1" step="0.01">
+            </label>
+            <label>Vignette
+              <input id="brand-visualizer-vignette" type="number" min="0" max="1" step="0.01">
+            </label>
+            <label>Grain
+              <input id="brand-visualizer-grain" type="number" min="0" max="1" step="0.01">
+            </label>
+            <label>Cover style
+              <select id="brand-cover-style">
+                <option value="blur_square">blur_square</option>
+                <option value="cover_fill">cover_fill</option>
+              </select>
+            </label>
+            <label>Default avatar style
+              <select id="brand-avatar-style">
+                <option value="ink_editorial">ink_editorial</option>
+                <option value="graphic_novel">graphic_novel</option>
+                <option value="flat_vector">flat_vector</option>
+                <option value="clay_studio">clay_studio</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="show-toggles">
+            <legend>Default show segments</legend>
+            <label><input id="toggle-title-card" type="checkbox"> title_card</label>
+            <label><input id="toggle-data-slide" type="checkbox"> data_slide</label>
+            <label><input id="toggle-ad-read" type="checkbox"> ad_read</label>
+            <label><input id="toggle-credits" type="checkbox"> credits</label>
+          </fieldset>
+          <button id="save-brand" type="submit">Save</button>
+          <p id="brand-save-status" class="muted"></p>
+        </form>
+        <section>
+          <h3 id="bank-matrix-title">Character bank</h3>
+          <div id="bank-matrix" class="bank-matrix"></div>
         </section>
       </section>
     </main>

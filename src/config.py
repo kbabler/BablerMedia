@@ -32,6 +32,14 @@ VisualizerMode = Literal["showwaves", "showfreqs", "radial"]
 CoverStyle = Literal["blur_square", "cover_fill"]
 
 
+class ShowDefaults(BaseModel):
+    title_card: bool = True
+    talking_head: bool = True
+    data_slide: bool = True
+    ad_read: bool = True
+    credits: bool = True
+
+
 class BrandProfile(BaseModel):
     name: str
     loudness_lufs: float = -16.0
@@ -48,6 +56,8 @@ class BrandProfile(BaseModel):
     visualizer_vignette: float = 0.0
     visualizer_grain: float = 0.0
     cover_style: CoverStyle = "blur_square"
+    avatar_style: str = "ink_editorial"
+    show_defaults: ShowDefaults = Field(default_factory=ShowDefaults)
     prompt_rules: list[str] = Field(default_factory=list)
 
     def wave_color(self) -> str:
@@ -90,6 +100,7 @@ class Settings(BaseSettings):
     ready_dir: Path = REPO_ROOT / "03_ready"
     publish_dir: Path = REPO_ROOT / "04_publish"
     brands_dir: Path = REPO_ROOT / "brands"
+    avatars_dir: Path = REPO_ROOT / "assets" / "avatars"
     db_path: Path = REPO_ROOT / "jobs.sqlite"
 
     keep_pad_seconds: float = 0.08

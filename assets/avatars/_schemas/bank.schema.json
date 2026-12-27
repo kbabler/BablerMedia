@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bablermedia.local/schemas/bank.schema.json",
+  "title": "BablerMedia character bank",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["default_style", "styles"],
+  "properties": {
+    "brand": { "type": "string" },
+    "guest": { "type": "string" },
+    "default_style": {
+      "type": "string",
+      "enum": ["ink_editorial", "graphic_novel", "flat_vector", "clay_studio"]
+    },
+    "default_preset": {
+      "type": "string",
+      "enum": ["ink_editorial", "graphic_novel", "flat_vector", "clay_studio"]
+    },
+    "styles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ink_editorial": { "$ref": "#/$defs/style" },
+        "graphic_novel": { "$ref": "#/$defs/style" },
+        "flat_vector": { "$ref": "#/$defs/style" },
+        "clay_studio": { "$ref": "#/$defs/style" }
+      }
+    },
+    "presets": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "poses": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "neutral": { "type": "string" },
+            "talking_a": { "type": "string" },
+            "talking_b": { "type": "string" },
+            "reaction_nod": { "type": "string" }
+          }
+        },
+        "thumb_16x9": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
