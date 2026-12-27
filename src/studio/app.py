@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -46,6 +46,7 @@ from src.studio.auth import (
     verify_password,
 )
 from src.db import JobStore
+from src.studio.cleanup import CleanupConflict, CleanupError, delete_brand, delete_job
 from src.studio.jobs import job_detail, list_studio_jobs
 from src.studio.media import media_response, resolve_job_file
 
@@ -301,6 +302,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except (BankError, FileNotFoundError) as exc:
             raise _http_bank_error(exc) from exc
 
+    @app.delete("/api/brands/{brand}")
+    def api_delete_brand(brand: str, purge: bool = Query(False)) -> dict[str, Any]:
+        try:
+            return delete_brand(brand, current_settings(), purge=purge)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except CleanupConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except CleanupError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.put("/api/brands/{brand}")
     def api_update_brand(brand: str, body: BrandUpdateBody) -> dict[str, Any]:
         cfg = current_settings()
@@ -418,6 +430,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return job_detail(slug, current_settings())
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.delete("/api/jobs/{job_id}")
+    def api_delete_job(job_id: str) -> dict[str, Any]:
+        try:
+            return delete_job(job_id, current_settings(), ingest_running=bool(_INGEST_STATE["running"]))
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except CleanupConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except CleanupError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.put("/api/jobs/{slug}/name")
     def api_job_name(slug: str, body: JobNameBody) -> dict[str, Any]:

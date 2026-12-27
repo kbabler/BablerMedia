@@ -56,7 +56,11 @@
             <input id="job-title" class="job-name-input" maxlength="80" aria-label="Job name">
             <p id="job-origin" class="muted tabular"></p>
           </div>
-          <span id="job-status" class="pill slate"></span>
+          <div class="stage-actions">
+            <span id="job-status" class="pill slate"></span>
+            <button id="delete-job" type="button" class="ghost">Delete job</button>
+            <button id="confirm-delete-job" type="button" class="danger hidden">Confirm delete</button>
+          </div>
         </header>
 
         <nav class="tabs" aria-label="Job views">
@@ -151,19 +155,34 @@
     </aside>
     <main class="stage bank-stage">
       <section id="empty-bank" class="empty-stage">
-        <p class="muted">Select a brand or guest to edit defaults and upload approved stills.</p>
+        <p class="muted">Select a brand or guest to preview the bank and drop approved stills.</p>
       </section>
       <section id="bank-stage" class="hidden">
-        <header class="stage-head">
+        <header class="stage-head bank-stage-head">
           <div>
             <p id="bank-kind" class="eyebrow"></p>
             <h2 id="bank-title"></h2>
           </div>
+          <span id="brand-save-status" class="muted"></span>
         </header>
-        <form id="brand-defaults-form" class="brand-form">
-          <h3>Brand profile &amp; defaults</h3>
-          <div class="brand-form-grid">
-            <label>Visualizer mode
+        <section id="live-stage" class="live-stage">
+          <div class="live-preview-wrap">
+            <div id="live-preview" class="live-preview">
+              <img id="live-preview-image" alt="">
+            </div>
+            <div class="live-preview-pills" id="style-pills"></div>
+            <div class="live-toolbar">
+              <div id="segment-pills" class="segment-pills">
+                <button type="button" class="seg-pill" data-segment="title_card">Title</button>
+                <button type="button" class="seg-pill" data-segment="data_slide">Slides</button>
+                <button type="button" class="seg-pill" data-segment="ad_read">Ad</button>
+                <button type="button" class="seg-pill" data-segment="credits">Credits</button>
+              </div>
+              <button id="tune-toggle" type="button" class="ghost">Tune</button>
+            </div>
+          </div>
+          <div id="tune-popover" class="tune-popover hidden">
+            <label>Visualizer
               <select id="brand-visualizer-mode">
                 <option value="showwaves">showwaves</option>
                 <option value="showfreqs">showfreqs</option>
@@ -174,40 +193,25 @@
               <input id="brand-visualizer-opacity" type="number" min="0" max="1" step="0.01">
             </label>
             <label>Vignette
-              <input id="brand-visualizer-vignette" type="number" min="0" max="1" step="0.01">
+              <input id="brand-visualizer-vignette" type="number" min="0" max="1" step="0.05">
             </label>
             <label>Grain
-              <input id="brand-visualizer-grain" type="number" min="0" max="1" step="0.01">
+              <input id="brand-visualizer-grain" type="number" min="0" max="1" step="0.05">
             </label>
-            <label>Cover style
+            <label>Cover
               <select id="brand-cover-style">
                 <option value="blur_square">blur_square</option>
                 <option value="cover_fill">cover_fill</option>
               </select>
             </label>
-            <label>Default avatar style
-              <select id="brand-avatar-style">
-                <option value="ink_editorial">ink_editorial</option>
-                <option value="graphic_novel">graphic_novel</option>
-                <option value="flat_vector">flat_vector</option>
-                <option value="clay_studio">clay_studio</option>
-              </select>
-            </label>
+            <div class="tune-danger">
+              <button id="delete-brand" type="button" class="ghost">Delete brand</button>
+              <button id="confirm-delete-brand" type="button" class="danger hidden">Confirm delete</button>
+              <p id="delete-brand-status" class="muted"></p>
+            </div>
           </div>
-          <fieldset class="show-toggles">
-            <legend>Default show segments</legend>
-            <label><input id="toggle-title-card" type="checkbox"> title_card</label>
-            <label><input id="toggle-data-slide" type="checkbox"> data_slide</label>
-            <label><input id="toggle-ad-read" type="checkbox"> ad_read</label>
-            <label><input id="toggle-credits" type="checkbox"> credits</label>
-          </fieldset>
-          <button id="save-brand" type="submit">Save</button>
-          <p id="brand-save-status" class="muted"></p>
-        </form>
-        <section>
-          <h3 id="bank-matrix-title">Character bank</h3>
-          <div id="bank-matrix" class="bank-matrix"></div>
         </section>
+        <div id="bank-matrix" class="contact-sheet"></div>
       </section>
     </main>
   </div>

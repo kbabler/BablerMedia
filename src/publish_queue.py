@@ -106,6 +106,11 @@ class PublishStore:
                 """
             )
 
+    def delete_for_job(self, job_slug: str) -> int:
+        with self._connect() as conn:
+            deleted = conn.execute("DELETE FROM publish_jobs WHERE job_slug = ?", (job_slug,)).rowcount
+        return int(deleted or 0)
+
     def get_by_key(self, key: str) -> PublishJobRecord | None:
         with self._connect() as conn:
             row = conn.execute(

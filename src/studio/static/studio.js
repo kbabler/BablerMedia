@@ -15,6 +15,8 @@ const state = {
   guests: [],
   bankKind: null,
   bankSlug: null,
+  previewStyle: "ink_editorial",
+  saveTimer: null,
 };
 
 async function api(path, options = {}) {
@@ -202,8 +204,29 @@ function renderDraft(detail) {
   }
 }
 
+function resetDeleteConfirms() {
+  document.getElementById("delete-job").classList.remove("hidden");
+  document.getElementById("confirm-delete-job").classList.add("hidden");
+  document.getElementById("delete-brand").classList.remove("hidden");
+  document.getElementById("confirm-delete-brand").classList.add("hidden");
+  setStatus("delete-brand-status", "");
+}
+
+function clearJobSelection() {
+  state.selected = null;
+  state.detail = null;
+  state.renaming = false;
+  document.getElementById("job-stage").classList.add("hidden");
+  document.getElementById("empty-detail").classList.remove("hidden");
+  setPlayer(document.getElementById("show-player"), "", null);
+  setPlayer(document.getElementById("hero-player"), "", null);
+  resetDeleteConfirms();
+  renderJobs();
+}
+
 async function selectJob(slug) {
   state.selected = slug;
+  resetDeleteConfirms();
   renderJobs();
   const detail = await api(`/api/jobs/${encodeURIComponent(slug)}`);
   state.detail = detail;
@@ -218,6 +241,9 @@ async function selectJob(slug) {
   const status = document.getElementById("job-status");
   status.textContent = displayStatus(detail.status);
   status.className = `pill ${statusClass(detail.status)}`;
+  const active = detail.status === "processing" || detail.status === "running";
+  document.getElementById("delete-job").disabled = active;
+  document.getElementById("confirm-delete-job").disabled = active;
   document.getElementById("fcpxml-path").value = detail.artifacts.fcpxml || "";
   document.getElementById("edl-path").value = detail.artifacts.markers_edl || "";
   document.getElementById("social-copy").value = detail.social_copy_text || "";
@@ -381,25 +407,76 @@ function selectBank(kind, slug) {
   document.getElementById("bank-stage").classList.remove("hidden");
   document.getElementById("bank-kind").textContent = kind;
   document.getElementById("bank-title").textContent = slug;
-  const form = document.getElementById("brand-defaults-form");
-  form.classList.toggle("hidden", kind !== "brand");
-  document.getElementById("bank-matrix-title").textContent = kind === "guest" ? "Guest bank" : "Character bank";
+  document.getElementById("live-stage").classList.toggle("hidden", kind !== "brand");
+  resetDeleteConfirms();
   if (kind === "brand" && item?.defaults) fillBrandForm(item.defaults);
+  renderStylePills();
+  renderLivePreview(item);
   renderBankMatrix(kind, item);
 }
 
 function fillBrandForm(defaults) {
+  state.previewStyle = defaults.avatar_style || "ink_editorial";
   document.getElementById("brand-visualizer-mode").value = defaults.visualizer_mode || "showwaves";
   document.getElementById("brand-visualizer-opacity").value = defaults.visualizer_opacity ?? 0.68;
   document.getElementById("brand-visualizer-vignette").value = defaults.visualizer_vignette ?? 0;
   document.getElementById("brand-visualizer-grain").value = defaults.visualizer_grain ?? 0;
   document.getElementById("brand-cover-style").value = defaults.cover_style || "blur_square";
-  document.getElementById("brand-avatar-style").value = defaults.avatar_style || "ink_editorial";
   const toggles = defaults.show_defaults || {};
-  document.getElementById("toggle-title-card").checked = toggles.title_card !== false;
-  document.getElementById("toggle-data-slide").checked = toggles.data_slide !== false;
-  document.getElementById("toggle-ad-read").checked = toggles.ad_read !== false;
-  document.getElementById("toggle-credits").checked = toggles.credits !== false;
+  document.querySelectorAll(".seg-pill").forEach((button) => {
+    const key = button.dataset.segment;
+    button.classList.toggle("active", toggles[key] !== false);
+  });
+}
+
+function renderStylePills() {
+  const root = document.getElementById("style-pills");
+  root.innerHTML = "";
+  STYLES.forEach((style, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `style-pill${state.previewStyle === style ? " active" : ""}`;
+    button.textContent = `${index + 1} ${style}`;
+    button.addEventListener("click", () => setPreviewStyle(style));
+    root.appendChild(button);
+  });
+}
+
+function currentBankItem() {
+  return (state.bankKind === "guest" ? state.guests : state.brands).find((entry) => entry.slug === state.bankSlug) || null;
+}
+
+function poseInfo(item, style, pose) {
+  return item?.readiness?.[style]?.poses?.[pose] || {};
+}
+
+function previewSrc(item, style) {
+  if (!item) return "";
+  if (poseInfo(item, style, "neutral").present) {
+    return avatarUrl(state.bankKind, item.slug, style, "neutral");
+  }
+  return "";
+}
+
+function renderLivePreview(item) {
+  const image = document.getElementById("live-preview-image");
+  const src = previewSrc(item, state.previewStyle);
+  if (src) {
+    image.src = src;
+    image.hidden = false;
+  } else {
+    image.removeAttribute("src");
+    image.hidden = true;
+  }
+}
+
+function setPreviewStyle(style) {
+  if (!STYLES.includes(style)) return;
+  state.previewStyle = style;
+  renderStylePills();
+  renderLivePreview(currentBankItem());
+  renderBankMatrix(state.bankKind, currentBankItem());
+  if (state.bankKind === "brand") queueBrandSave();
 }
 
 function avatarUrl(kind, slug, style, pose) {
@@ -407,66 +484,120 @@ function avatarUrl(kind, slug, style, pose) {
   return `/api/${root}/${encodeURIComponent(slug)}/avatars/${encodeURIComponent(style)}/${encodeURIComponent(pose)}?t=${Date.now()}`;
 }
 
+function bindUploadTarget(tile, kind, slug, style, pose) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/png";
+  input.hidden = true;
+  input.addEventListener("change", () => {
+    if (input.files[0]) uploadPose(kind, slug, style, pose, input.files[0]);
+  });
+  input.addEventListener("click", (event) => event.stopPropagation());
+  tile.appendChild(input);
+  tile.addEventListener("click", () => input.click());
+  tile.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    tile.classList.add("dragover");
+  });
+  tile.addEventListener("dragleave", () => tile.classList.remove("dragover"));
+  tile.addEventListener("drop", (event) => {
+    event.preventDefault();
+    tile.classList.remove("dragover");
+    const file = event.dataTransfer?.files?.[0];
+    if (file) uploadPose(kind, slug, style, pose, file);
+  });
+}
+
 function renderBankMatrix(kind, item) {
   const matrix = document.getElementById("bank-matrix");
   matrix.innerHTML = "";
   if (!item) return;
   for (const style of STYLES) {
-    const readiness = item.readiness?.[style] || { ready: 0, total: 4, poses: {}, warnings: [] };
-    const card = document.createElement("article");
-    card.className = "bank-card";
-    card.innerHTML = `<header><strong>${style}</strong> <span class="muted tabular">${readiness.ready}/${readiness.total} poses</span></header>`;
-    const grid = document.createElement("div");
-    grid.className = "pose-grid";
+    const readiness = item.readiness?.[style] || { ready: 0, total: 4, poses: {} };
+    const strip = document.createElement("article");
+    strip.className = `contact-strip${state.previewStyle === style ? " active" : ""}`;
+    const meta = document.createElement("div");
+    meta.className = "contact-meta";
+    meta.innerHTML = `<strong title="${style}">${style}</strong><span class="pill slate tabular">${readiness.ready}/4</span>`;
+    const poses = document.createElement("div");
+    poses.className = "pose-strip";
     for (const pose of POSES) {
       const info = readiness.poses?.[pose] || {};
-      const slot = document.createElement("label");
-      slot.className = "pose-slot";
-      slot.innerHTML = `<span>${pose}</span>`;
+      const tile = document.createElement("div");
+      tile.className = `pose-tile${pose === "neutral" ? " anchor" : ""}`;
+      tile.title = pose;
       if (info.present) {
         const image = document.createElement("img");
         image.alt = `${style} ${pose}`;
         image.src = avatarUrl(kind, item.slug, style, pose);
-        slot.appendChild(image);
+        tile.appendChild(image);
       } else {
-        const missing = document.createElement("span");
-        missing.className = "missing";
-        missing.textContent = info.fallback ? `falls back to ${info.fallback}` : "missing";
-        slot.appendChild(missing);
+        const empty = document.createElement("div");
+        empty.className = "pose-empty";
+        tile.appendChild(empty);
+        if (pose !== "neutral") {
+          const tag = document.createElement("span");
+          tag.className = "ghost-tag";
+          tag.textContent = "→ neutral";
+          tile.appendChild(tag);
+        }
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/png";
-      input.hidden = true;
-      input.addEventListener("change", () => {
-        if (input.files[0]) uploadPose(kind, item.slug, style, pose, input.files[0]);
-      });
-      slot.appendChild(input);
-      slot.addEventListener("click", (event) => {
-        if (event.target !== input) input.click();
-      });
-      slot.addEventListener("dragover", (event) => {
-        event.preventDefault();
-        slot.classList.add("dragover");
-      });
-      slot.addEventListener("dragleave", () => slot.classList.remove("dragover"));
-      slot.addEventListener("drop", (event) => {
-        event.preventDefault();
-        slot.classList.remove("dragover");
-        const file = event.dataTransfer?.files?.[0];
-        if (file) uploadPose(kind, item.slug, style, pose, file);
-      });
-      grid.appendChild(slot);
+      bindUploadTarget(tile, kind, item.slug, style, pose);
+      poses.appendChild(tile);
     }
-    card.appendChild(grid);
-    for (const warning of readiness.warnings || []) {
-      const note = document.createElement("p");
-      note.className = "bank-warning";
-      note.textContent = warning;
-      card.appendChild(note);
-    }
-    matrix.appendChild(card);
+    strip.appendChild(meta);
+    strip.appendChild(poses);
+    matrix.appendChild(strip);
   }
+}
+
+function brandPayload() {
+  const show_defaults = {};
+  document.querySelectorAll(".seg-pill").forEach((button) => {
+    show_defaults[button.dataset.segment] = button.classList.contains("active");
+  });
+  return {
+    visualizer_mode: document.getElementById("brand-visualizer-mode").value,
+    visualizer_opacity: Number(document.getElementById("brand-visualizer-opacity").value),
+    visualizer_vignette: Number(document.getElementById("brand-visualizer-vignette").value),
+    visualizer_grain: Number(document.getElementById("brand-visualizer-grain").value),
+    cover_style: document.getElementById("brand-cover-style").value,
+    avatar_style: state.previewStyle,
+    show_defaults,
+  };
+}
+
+async function saveBrandNow() {
+  if (state.bankKind !== "brand" || !state.bankSlug) return;
+  try {
+    await api(`/api/brands/${encodeURIComponent(state.bankSlug)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(brandPayload()),
+    });
+    await refreshBanks();
+    const item = currentBankItem();
+    if (item?.defaults) fillBrandForm(item.defaults);
+    renderStylePills();
+    renderLivePreview(item);
+    renderBankMatrix("brand", item);
+    setStatus("brand-save-status", "Saved");
+  } catch (error) {
+    setStatus("brand-save-status", error.message);
+  }
+}
+
+function queueBrandSave() {
+  if (state.bankKind !== "brand") return;
+  setStatus("brand-save-status", "");
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(() => {
+    saveBrandNow();
+  }, 350);
+}
+
+function typingInField(target) {
+  return Boolean(target && (target.closest("input, textarea, select") || target.isContentEditable));
 }
 
 async function uploadPose(kind, slug, style, pose, file) {
@@ -513,33 +644,76 @@ document.getElementById("open-brand-bank").addEventListener("click", () => {
 });
 document.getElementById("new-brand").addEventListener("click", () => createPack("brand"));
 document.getElementById("new-guest").addEventListener("click", () => createPack("guest"));
-document.getElementById("brand-defaults-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+document.getElementById("tune-toggle").addEventListener("click", () => {
+  document.getElementById("tune-popover").classList.toggle("hidden");
+  resetDeleteConfirms();
+});
+document.getElementById("delete-brand").addEventListener("click", () => {
+  if (state.bankKind !== "brand" || !state.bankSlug) return;
+  document.getElementById("delete-brand").classList.add("hidden");
+  document.getElementById("confirm-delete-brand").classList.remove("hidden");
+  setStatus("delete-brand-status", "Click again to quarantine this brand bank.");
+});
+document.getElementById("confirm-delete-brand").addEventListener("click", async () => {
   if (state.bankKind !== "brand" || !state.bankSlug) return;
   try {
-    await api(`/api/brands/${encodeURIComponent(state.bankSlug)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        visualizer_mode: document.getElementById("brand-visualizer-mode").value,
-        visualizer_opacity: Number(document.getElementById("brand-visualizer-opacity").value),
-        visualizer_vignette: Number(document.getElementById("brand-visualizer-vignette").value),
-        visualizer_grain: Number(document.getElementById("brand-visualizer-grain").value),
-        cover_style: document.getElementById("brand-cover-style").value,
-        avatar_style: document.getElementById("brand-avatar-style").value,
-        show_defaults: {
-          title_card: document.getElementById("toggle-title-card").checked,
-          data_slide: document.getElementById("toggle-data-slide").checked,
-          ad_read: document.getElementById("toggle-ad-read").checked,
-          credits: document.getElementById("toggle-credits").checked,
-        },
-      }),
-    });
+    const payload = await api(`/api/brands/${encodeURIComponent(state.bankSlug)}`, { method: "DELETE" });
     await refreshBanks();
-    selectBank("brand", state.bankSlug);
-    setStatus("brand-save-status", "Saved");
+    state.bankKind = null;
+    state.bankSlug = null;
+    document.getElementById("bank-stage").classList.add("hidden");
+    document.getElementById("empty-bank").classList.remove("hidden");
+    document.getElementById("tune-popover").classList.add("hidden");
+    resetDeleteConfirms();
+    showToast(`Deleted ${payload.brand}`);
   } catch (error) {
-    setStatus("brand-save-status", error.message);
+    resetDeleteConfirms();
+    setStatus("delete-brand-status", error.message);
+    showToast(error.message);
+  }
+});
+document.getElementById("delete-job").addEventListener("click", () => {
+  if (!state.selected) return;
+  document.getElementById("delete-job").classList.add("hidden");
+  document.getElementById("confirm-delete-job").classList.remove("hidden");
+});
+document.getElementById("confirm-delete-job").addEventListener("click", async () => {
+  if (!state.selected) return;
+  const slug = state.selected;
+  try {
+    await api(`/api/jobs/${encodeURIComponent(slug)}`, { method: "DELETE" });
+    clearJobSelection();
+    await refreshJobs();
+    showToast("Job deleted");
+  } catch (error) {
+    resetDeleteConfirms();
+    showToast(error.message);
+  }
+});
+document.querySelectorAll("#tune-popover input, #tune-popover select").forEach((el) => {
+  el.addEventListener("change", queueBrandSave);
+});
+document.querySelectorAll(".seg-pill").forEach((button) => {
+  button.addEventListener("click", () => {
+    button.classList.toggle("active");
+    queueBrandSave();
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (state.workspace !== "bank" || typingInField(event.target)) return;
+  if (event.key >= "1" && event.key <= "4") {
+    event.preventDefault();
+    setPreviewStyle(STYLES[Number(event.key) - 1]);
+  }
+  if (event.key === "s" || event.key === "S") {
+    event.preventDefault();
+    saveBrandNow();
+  }
+  if (event.key === "g" || event.key === "G") {
+    event.preventDefault();
+    const guest = state.guests[0];
+    if (guest) selectBank("guest", guest.slug);
+    else document.getElementById("guest-list").scrollIntoView({ block: "nearest" });
   }
 });
 

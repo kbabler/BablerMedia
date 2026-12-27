@@ -107,6 +107,12 @@ class JobStore:
             ).fetchone()
         return self._row_to_job(row) if row else None
 
+    def delete_by_slug(self, job_slug: str) -> int:
+        with self._connect() as conn:
+            deleted = conn.execute("DELETE FROM jobs WHERE job_slug = ?", (job_slug,)).rowcount
+            conn.execute("DELETE FROM job_meta WHERE job_slug = ?", (job_slug,))
+        return int(deleted or 0)
+
     def should_skip(self, content_hash: str) -> bool:
         job = self.get(content_hash)
         return job is not None and job.status == "completed"
